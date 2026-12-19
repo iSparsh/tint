@@ -8,7 +8,7 @@ Plan:
   1  A bars 0–49 from film 0: prologue and "the idea"; fades out under r02 as the week begins.
   2  B edited [0,40) [8,40) [40,48) [56,72): starts under r02 so its drop (edited bar 72) lands on "But wait" (d01)
      and its ending lands with the last agent line.
-  3  A bars 43–72 again: the reprise. Breakdown (bar 52) just before "But here's the honest part" (o04), final chord on the end card.
+  3  A again from the bar nearest B's ending (≈41) to 72: the reprise. Breakdown (bar 52) just before "But here's the honest part" (o04), final chord on the end card.
 """
 import json, subprocess
 from pathlib import Path
@@ -51,12 +51,14 @@ def plan():
     t_drop = T.ls("d01") - 0.3
     b_start = t_drop - 72 * GRID["B"][0]            # film time of B's edited bar 0
     t_break = T.wt("o04", "But") - 0.35             # A bar 52 lands here
-    a2_start = t_break - (bar_t("A", 52) - bar_t("A", 43))
+    b_end = b_start + 96 * GRID["B"][0]
+    a2_bar = 52 - round((t_break - b_end) / GRID["A"][0])   # reprise starts on the bar nearest B's ending
+    a2_start = t_break - (bar_t("A", 52) - bar_t("A", a2_bar))
     return {
         "A1": {"src": "A", "segs": [(0, 50)], "at": 0.0, "fade_in": 0.0, "fade_out": (T.wt("r02", "watch"), T.le("r02") + 0.8)},
         "B": {"src": "B", "segs": [(0, 40), (8, 40), (40, 48), (56, 72)], "at": b_start, "fade_in": 1.2, "fade_out": None},
-        "A2": {"src": "A", "segs": [(43, 72)], "at": a2_start, "fade_in": 0.6, "fade_out": None},
-        "marks": {"b_start": b_start, "drop": t_drop, "b_end": b_start + 96 * GRID["B"][0], "a2_start": a2_start,
+        "A2": {"src": "A", "segs": [(a2_bar, 72)], "at": a2_start, "fade_in": 0.6, "fade_out": None},
+        "marks": {"b_start": b_start, "drop": t_drop, "b_end": b_end, "a2_bar": a2_bar, "a2_start": a2_start,
                   "breakdown": t_break, "bar60": t_break + 8 * GRID["A"][0], "chord68": t_break + 16 * GRID["A"][0]},
     }
 

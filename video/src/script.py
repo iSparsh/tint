@@ -86,7 +86,8 @@ LINES = [
     ("offboard", "o01", "Three months later, Bob moves on. Alice removes him from dev, and from prod.", 0.2),
     ("offboard", "o02", "The next time <emphasis>any</emphasis> teammate's laptop syncs, it notices that someone outside the group still holds "
                         "the key... and makes a fresh one, just for the people who remain.", 0.25),
-    ("offboard", "o03", "Bob's laptop can still sync. It still receives the boxes. But from now on, they stay gray.", 0.5),
+    ("offboard", "o03", "And every teammate's laptop now refuses to sync with Bob. If he can still read the git repo, he still gets the boxes, "
+                        "but they stay gray. So revoke his repo access too.", 0.5),
     ("offboard", "o04", "[break] But here's the honest part. [soft tone] You can't make someone forget a secret they've already seen.", 0.3),
     ("offboard", "l28", "So instead of pretending, tint tells you exactly which keys they saw, and keeps nagging until you rotate them.", 0.7),
     # ── close ───────────────────────────────────────────────────────────────────

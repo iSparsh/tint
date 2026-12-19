@@ -1669,8 +1669,12 @@ t_syncs = wt("o02", "syncs")
 t_holds = wt("o02", "holds")
 t_fresh = wt("o02", "fresh")
 t_remain = wt("o02", "remain")
-t_still = wt("o03", "sync")
+t_refuse = wt("o03", "refuses")
+t_gitrepo = wt("o03", "git")
+t_gets = wt("o03", "gets")
 t_gray = wt("o03", "gray")
+t_revoke = wt("o03", "revoke")
+t_still = t_gets
 t_honest = wt("o04", "but")
 t_l28 = ls("l28")
 t_rotate = wt("l28", "rotate")
@@ -1683,9 +1687,12 @@ ev(t_holds, "alarm", 0.6, 0)
 ev(t_fresh, "rekey", 0.9)
 for k in range(3):
     ev(t_remain + k * 0.15, "key", 0.4, -0.4 + k * 0.4)
+ev(t_refuse, "buzz_soft", 0.7, 0.4)
+ev(t_gitrepo, "pop", 0.5, 0.6)
 for k in range(4):
-    ev(t_still + k * 0.25, "blip", 0.35, 0.6)
+    ev(t_gets + k * 0.3, "blip", 0.35, 0.6)
 ev(t_gray, "thud", 0.6, 0.6)
+ev(t_revoke, "strike", 0.8, 0.6)
 ev(t_honest, "cut", 0.3)
 ev(t_l28, "whoosh", 0.4)
 ev(wt("l28", "exactly"), "pop", 0.6)
@@ -1780,16 +1787,38 @@ def sc_offboard(c, t):
             text(c, "new key, wrapped only to who remains", x, y + 90, 24, DIM, prog(t, t_remain + 0.6, t_remain + 0.9), 500)
     if t >= ls("o03") - 0.1:
         bx, by = MESH2["bob"]
-        for i in range(6):
-            k = prog(t, t_still + i * 0.22, t_still + 0.8 + i * 0.22)
-            if 0 < k < 1:
+        # peers refuse him: the p2p links to Bob are cut
+        rk = prog(t, t_refuse - 0.05, t_refuse + 0.3)
+        for g in ("alice", "ci"):
+            gx, gy = MESH2[g]
+            f = 0.78 if g == "alice" else 0.5
+            mx, my = gx + (bx - gx) * f, gy + (by - gy) * f - 40
+            icon_cross(c, mx, my, 60, RED, clamp(rk * 2), rk)
+        if rk > 0:
+            text(c, "peers refuse to sync", 1240, by + 110, 24, RED, rk, 700)
+        # …but the git remote still serves anyone who can read the repo
+        sx, sy = 1560, 270
+        ga = out_back(prog(t, t_gitrepo - 0.1, t_gitrepo + 0.25))
+        if ga > 0:
+            rrect(c, sx - 120, sy - 70, 240, 140, 20, mix(PANEL, PAPER, 0.06), clamp(ga), line=PAPER, lw=2.5)
+            icon_server(c, sx - 60, sy, 56, PAPER, clamp(ga))
+            text(c, "git repo", sx + 40, sy + 8, 26, PAPER, clamp(ga), 700)
+        cut = prog(t, t_revoke - 0.05, t_revoke + 0.3)
+        for k_ in range(6):
+            k = prog(t, t_gets + k_ * 0.3, t_gets + 0.8 + k_ * 0.3)
+            if 0 < k < 1 and t < t_revoke:
                 kk = in_out(k)
-                sealed_box(c, lerp(960, bx, kk), lerp(640, by - 60, kk) - math.sin(kk * math.pi) * 80, 40, MAG, readable=0.0, t=t)
-        for i in range(min(6, int(max(0, t - t_still) / 0.22))):
-            sealed_box(c, bx + 160 + (i % 3) * 46, by - 170 + (i // 3) * 46, 40, MAG, readable=0.0, t=t)
+                sealed_box(c, sx, lerp(sy + 70, by - 120, kk), 38, MAG, readable=0.0, t=t)
+        n = min(6, int(max(0, min(t, t_revoke) - t_gets) / 0.3))
+        for k_ in range(n):
+            sealed_box(c, bx - 170 - (k_ % 3) * 46, by - 170 + (k_ // 3) * 46, 40, MAG, readable=0.0, t=t)
         gk = prog(t, t_gray - 0.1, t_gray + 0.3)
         if gk > 0:
-            text(c, "new boxes stay gray", bx + 130, by - 220, 26, DIM, gk, 700, align="right")
+            text(c, "they stay gray", bx - 216, by - 220, 26, DIM, gk, 700)
+        if cut > 0:
+            line(c, sx, sy + 70, sx, sy + 130, RED, 5, 0.8 * cut, dash=[10, 8])
+            icon_cross(c, sx, sy + 100, 54, RED, cut, cut)
+            chip(c, sx - 60, sy - 120, "revoke his repo access too", RED, cut, 24)
 
 
 # ═════════════════════════════════════════════════════════════════ close

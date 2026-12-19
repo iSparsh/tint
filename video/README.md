@@ -1,7 +1,8 @@
 # tint: explainer film
 
-`out/tint_explainer.mp4` is the master: 1920×1080, 60p, H.264 (Rec.709 tags), AAC 256k, about 7:00, mastered to −14 LUFS integrated.
+`out/tint_explainer.mp4` is the master: 1920×1080, 60p, H.264 (Rec.709 tags), AAC 256k, about 7:02, mastered to −14 LUFS integrated.
 `docs/media/tint_explainer.mp4` is the 1080p30 web copy linked from the README.
+The film is hosted for playback on YouTube: https://youtu.be/tg9BMg6ranU
 
 The film is mixed media. People are claymation (12 fps stop-motion boil, with the host lip-synced); the system is drawn as diagrams. One visual rule runs throughout: **color means you can open it; frosted gray means you hold it but can't.**
 
