@@ -14,10 +14,11 @@ OUT.mkdir(parents=True, exist_ok=True)
 GROUPS = {
     "host": ["host_base", "host_base_mid", "host_base_open", "host_blink", "host_explain", "host_explain_mid", "host_explain_open",
              "host_hold", "host_hold_mid", "host_hold_open", "host_surprised", "host_shrug", "host_shrug_mid", "host_shrug_open"],
-    "alice": ["alice2_base", "alice2_approve", "alice2_close"],
-    "bob": ["bob2_base", "bob2_wave", "bob2_joy", "bob2_oops", "bob2_leave"],
+    "alice": ["alice2_base", "alice2_approve", "alice2_close", "alice2_type", "alice2_sleep"],
+    "bob": ["bob2_base", "bob2_wave", "bob2_joy", "bob2_oops", "bob2_leave", "bob2_approve", "bob2_read"],
     "robot": ["robot_base", "robot_work", "robot_puzzled"],
     "ci": ["ci_base"],
+    "thief": ["thief_base"],
 }
 
 

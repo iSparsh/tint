@@ -101,14 +101,15 @@ def mus(name, prompt):
         return f"FAIL {name}: {e}"
 
 
-with cf.ThreadPoolExecutor(8) as ex:
-    mfuts = [ex.submit(mus, k, v) for k, v in music.items()]
-    for r in ex.map(lambda kv: img(kv[0], kv[1], aspect="16:9" if kv[0].startswith("set") else "3:4"), bases.items()):
-        print(r, flush=True)
-    for r in ex.map(lambda kv: img(kv[0], EDIT + kv[1][1], refs=[C / f"{kv[1][0]}.png"]), poses.items()):
-        print(r, flush=True)
-    jobs = [(f"{t}_{m}", EDIT + inst, [C / f"{t}.png"]) for t in talkers for m, inst in MOUTH.items()]
-    for r in ex.map(lambda j: img(*j), jobs):
-        print(r, flush=True)
-    for f in mfuts:
-        print(f.result(), flush=True)
+if __name__ == "__main__":
+    with cf.ThreadPoolExecutor(8) as ex:
+        mfuts = [ex.submit(mus, k, v) for k, v in music.items()]
+        for r in ex.map(lambda kv: img(kv[0], kv[1], aspect="16:9" if kv[0].startswith("set") else "3:4"), bases.items()):
+            print(r, flush=True)
+        for r in ex.map(lambda kv: img(kv[0], EDIT + kv[1][1], refs=[C / f"{kv[1][0]}.png"]), poses.items()):
+            print(r, flush=True)
+        jobs = [(f"{t}_{m}", EDIT + inst, [C / f"{t}.png"]) for t in talkers for m, inst in MOUTH.items()]
+        for r in ex.map(lambda j: img(*j), jobs):
+            print(r, flush=True)
+        for f in mfuts:
+            print(f.result(), flush=True)

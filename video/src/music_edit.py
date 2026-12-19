@@ -1,8 +1,14 @@
-"""Edit score A on bar lines so its phrases follow the story.
+"""Edit two scores on their bar grids so the music follows the story (film v2).
 
-Grid (measured): 95.70 BPM, bar = 2.5076 s, downbeat phase 0.025 s, 8-bar phrases from bar 4.
-Plan:   bars 0–35, repeat phrase 28–35, bars 36–52 (52 = breakdown) → skip 53–58 → 59 (build) → 60–67 → 68+ outro
-Lands:  bar 52 just before "But here's the honest part", bar 60 on "So instead of pretending", bar 68 (final chord) on the end card.
+Grids (measured):
+  A "Curious Horizons"   95.70 BPM, bar 2.5076 s, phase 0.025 s. Bar 36 lift, 52 breakdown, 59 build, 60 return, 68 final chord.
+  B (underscore)        100.0 BPM, bar 2.4000 s, phase 0.040 s. 0–7 intro, 8 groove, 16 full, 40 drop, 48 full, 64 outro, 72 end.
+
+Plan:
+  1  A bars 0–49 from film 0: prologue and "the idea"; fades out under r02 as the week begins.
+  2  B edited [0,40) [8,40) [40,48) [56,72): starts under r02 so its drop (edited bar 72) lands on "But wait" (d01)
+     and its ending lands with the last agent line.
+  3  A bars 43–72 again: the reprise. Breakdown (bar 52) just before "But here's the honest part" (o04), final chord on the end card.
 """
 import json, subprocess
 from pathlib import Path
@@ -13,64 +19,78 @@ import timeline as T
 
 ROOT = Path(__file__).resolve().parent.parent
 SR = 48000
-BAR = 4 * 0.6269
-PH = 0.025
-SEGMENTS = [(0, 36), (28, 36), (36, 53), (59, 68), (68, 72)]  # [start_bar, end_bar) of source
+GRID = {"A": (4 * 0.6269, 0.025, "score_A.mp3"), "B": (2.4, 0.040, "score_B.mp3")}
+XF = 0.045
 
 
-def bar_t(b):
-    return PH + b * BAR
+def bar_t(src, b):
+    bar, ph, _ = GRID[src]
+    return ph + b * bar
 
 
-def load(path):
-    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True).stdout
+def load(name):
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(ROOT / "assets" / "music" / name), "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"],
+                         capture_output=True).stdout
     return np.frombuffer(pcm, np.float32).reshape(-1, 2).copy()
 
 
+def splice(src, x, segs):
+    """Concatenate [a,b) bar ranges with equal-power crossfades on the bar lines; returns audio starting at bar segs[0][0]."""
+    xf = int(XF * SR)
+    pieces = [x[int(bar_t(src, a) * SR): min(int(bar_t(src, b) * SR) + xf, len(x))] for a, b in segs]
+    fade = np.linspace(0, 1, xf)[:, None]
+    out = [pieces[0][:-xf] if len(pieces) > 1 else pieces[0]]
+    for i in range(1, len(pieces)):
+        prev, cur = pieces[i - 1], pieces[i]
+        out.append(prev[-xf:] * np.cos(fade * np.pi / 2) + cur[:xf] * np.sin(fade * np.pi / 2))
+        out.append(cur[xf:-xf] if i < len(pieces) - 1 else cur[xf:])
+    return np.concatenate(out)
+
+
 def plan():
-    """Return film time at which the music starts and where key bars land."""
-    B = T.wt("l27", "But") - 0.35  # breakdown downbeat slightly ahead of the line
-    # time from music start to the bar-52 downbeat in the edited stream
-    pre = bar_t(36) + (bar_t(36) - bar_t(28)) + (bar_t(52) - bar_t(36))
-    start = B - pre
-    marks, t = {}, start
-    for a, b in SEGMENTS:
-        for k in range(a, b):
-            marks.setdefault(k, t + (bar_t(k) - bar_t(a)))
-        t += bar_t(b) - bar_t(a) if b < 72 else 0
-    return start, B, marks
+    t_drop = T.ls("d01") - 0.3
+    b_start = t_drop - 72 * GRID["B"][0]            # film time of B's edited bar 0
+    t_break = T.wt("o04", "But") - 0.35             # A bar 52 lands here
+    a2_start = t_break - (bar_t("A", 52) - bar_t("A", 43))
+    return {
+        "A1": {"src": "A", "segs": [(0, 50)], "at": 0.0, "fade_in": 0.0, "fade_out": (T.wt("r02", "watch"), T.le("r02") + 0.8)},
+        "B": {"src": "B", "segs": [(0, 40), (8, 40), (40, 48), (56, 72)], "at": b_start, "fade_in": 1.2, "fade_out": None},
+        "A2": {"src": "A", "segs": [(43, 72)], "at": a2_start, "fade_in": 0.6, "fade_out": None},
+        "marks": {"b_start": b_start, "drop": t_drop, "b_end": b_start + 96 * GRID["B"][0], "a2_start": a2_start,
+                  "breakdown": t_break, "bar60": t_break + 8 * GRID["A"][0], "chord68": t_break + 16 * GRID["A"][0]},
+    }
 
 
 def render(out):
-    src = load(ROOT / "assets" / "music" / "score_A.mp3")
-    start, B, marks = plan()
-    xf = int(0.045 * SR)
-    pieces = []
-    for a, b in SEGMENTS:
-        s = int(bar_t(a) * SR)
-        e = int(bar_t(b) * SR) if b < 72 else len(src)
-        pieces.append(src[s:min(e + xf, len(src))])
-    # each piece carries xf extra samples past its end; joins are equal-power crossfades
-    fade = np.linspace(0, 1, xf)[:, None]
-    parts = [pieces[0][:-xf]]
-    for i in range(1, len(pieces)):
-        prev, cur = pieces[i - 1], pieces[i]
-        parts.append(prev[-xf:] * np.cos(fade * np.pi / 2) + cur[:xf] * np.sin(fade * np.pi / 2))
-        parts.append(cur[xf:-xf] if i < len(pieces) - 1 else cur[xf:])
-    outbuf = np.concatenate(parts)
-    # place on the film clock
-    lead = int(round(start * SR))
-    if lead >= 0:
-        outbuf = np.concatenate([np.zeros((lead, 2), np.float32), outbuf])
-    else:
-        outbuf = outbuf[-lead:]
-    np.save(out, outbuf)
-    info = {"music_start": start, "breakdown": B, "bar60": marks[60], "chord68": marks[68]}
-    (ROOT / "build" / "music_marks.json").write_text(json.dumps(info, indent=1))
-    return info
+    p = plan()
+    total = int((p["marks"]["chord68"] + 12) * SR)
+    bus = np.zeros((total, 2), np.float32)
+    srcs = {k: load(v[2]) for k, v in GRID.items()}
+    for name in ("A1", "B", "A2"):
+        sec = p[name]
+        y = splice(sec["src"], srcs[sec["src"]], sec["segs"])
+        n = len(y)
+        g = np.ones(n, np.float32)
+        if sec["fade_in"]:
+            k = int(sec["fade_in"] * SR)
+            g[:k] = np.sin(np.linspace(0, np.pi / 2, k)) ** 2
+        if sec["fade_out"]:
+            f0, f1 = (int((f - sec["at"]) * SR) for f in sec["fade_out"])
+            g[f0:f1] *= np.cos(np.linspace(0, np.pi / 2, f1 - f0)) ** 2
+            g[f1:] = 0
+        y = y * g[:, None]
+        s = int(round(sec["at"] * SR))
+        if s < 0:
+            y, s = y[-s:], 0
+        e = min(total, s + len(y))
+        bus[s:e] += y[: e - s]
+    np.save(out, bus)
+    (ROOT / "build" / "music_marks.json").write_text(json.dumps(p["marks"], indent=1))
+    return p["marks"]
 
 
 if __name__ == "__main__":
-    s, B, m = plan()
-    print(f"music starts at film {s:.2f}s; bar36 {m[36]:.2f}; breakdown(52) {m[52]:.2f}; build(59) {m[59]:.2f}; return(60) {m[60]:.2f}; chord(68) {m[68]:.2f}")
-    print("l27 'But'", round(T.wt('l27', 'But'), 2), " l28 start", round(T.ls('l28'), 2), " l31", round(T.ls('l31'), 2), "→", round(T.le('l31'), 2))
+    render(ROOT / "build" / "music.npy")
+    m = plan()["marks"]
+    print({k: round(v, 2) for k, v in m.items()})
+    print("a03 ends", round(T.le("a03"), 2), " o01", round(T.ls("o01"), 2), " l31 ends", round(T.le("l31"), 2))

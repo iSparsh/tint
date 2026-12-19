@@ -565,14 +565,14 @@ def sc_share(c, t):
 
 
 # ═════════════════════════════════════════════════════════════════ S5 post-quantum
-t_last = wt("l17", "last")
-t_xw = wt("l17", "X-Wing")
-t_classic = wt("l17", "classic")
-t_pq = wt("l17", "post-quantum")
-t_braid = wt("l17", "braided")
+t_last = wt("p17", "last")
+t_pq = wt("p17", "post-quantum")
+t_classic = wt("p17", "classic")
+t_braid = wt("p17", "attacker")
+t_xw = wt("p17", "both")
 t_record = wt("l18", "record")
 t_tomorrow = wt("l18", "tomorrow")
-ev(ls("l17"), "whoosh", 0.4)
+ev(ls("p17"), "whoosh", 0.4)
 ev(t_last, "lock", 0.8)
 ev(t_classic, "pop", 0.6, -0.5)
 ev(t_pq, "pop", 0.6, 0.5)
@@ -584,7 +584,10 @@ ev(t_tomorrow + 0.25, "deflect", 0.9, 0.3)
 
 def sc_pq(c, t):
     digital_bg(c, t)
-    t0 = ls("l17")
+    if t >= ls("p19") - 0.15:
+        pq_suite(c, t)
+        return
+    t0 = ls("p17")
     if t < t_last:
         # boxes everywhere
         for i in range(46):
@@ -595,7 +598,7 @@ def sc_pq(c, t):
             y = 540 + math.sin(ang) * r * 0.6 * k
             kind = ("dev", "prod", "code")[i % 3]
             sealed_box(c, x, y, 30 + 16 * hash01("pqs", i), KIND_COL[kind], readable=0.0, a=k, t=t, rot=(hash01("rot", i) - 0.5) * 30)
-        caption(c, "copies end up everywhere", t, wt("l17", "everywhere") - 0.2, t_last, y=H - 70, size=36, accent=True)
+        caption(c, "copies end up everywhere", t, wt("p17", "everywhere") - 0.2, t_last, y=H - 70, size=36, accent=True)
         return
     cx, cy = 960, 520
     lockp = out_back(prog(t, t_last - 0.05, t_last + 0.35))
@@ -614,7 +617,7 @@ def sc_pq(c, t):
             px, py = ox + x * 110, oy - y * 85 * ca
             (pth.moveTo if i == 0 else pth.lineTo)(px, py)
         c.drawPath(pth, stroke(BLUE, 7, ca))
-        text(c, "X25519", ox, oy + 230, 34, BLUE, ca, 700, "mono")
+        text(c, "ECDH P-384", ox, oy + 230, 34, BLUE, ca, 700, "mono")
         text(c, "elliptic curve · classic", ox, oy + 270, 24, DIM, ca, 500)
     pa = out_cubic(prog(t, t_pq - 0.1, t_pq + 0.4)) * (1 - braid)
     if pa > 0:
@@ -625,7 +628,7 @@ def sc_pq(c, t):
                 y = oy + j * 46
                 circle(c, x, y, 5, MAG, pa * (0.5 + 0.5 * (i == 1 and j == -1)))
         line(c, ox, oy, ox + 46 + -14, oy - 46, MAG, 6, pa)
-        text(c, "ML-KEM-768", ox, oy + 230, 34, MAG, pa, 700, "mono")
+        text(c, "ML-KEM-1024", ox, oy + 230, 34, MAG, pa, 700, "mono")
         text(c, "lattice · post-quantum", ox, oy + 270, 24, DIM, pa, 500)
     if braid > 0:
         # two strands twist into the shackle
@@ -649,7 +652,7 @@ def sc_pq(c, t):
             pth = skia.Path()
             pth.addArc(skia.Rect.MakeXYWH(cx - 110, cy - 250, 220, 260), 180, 180)
             c.drawPath(pth, stroke(PAPER, 14, clamp(lockp) * (1 - prog(t, t_braid - 0.3, t_braid))))
-        text(c, "X-Wing", cx, cy + 230, 48, GOLD, out_cubic(prog(t, t_xw, t_xw + 0.3)), 800)
+        text(c, "hybrid: break both, or nothing", cx, cy + 230, 40, GOLD, out_cubic(prog(t, t_xw, t_xw + 0.3)), 800)
     if t >= ls("l18"):
         ra = out_cubic(prog(t, t_record - 0.2, t_record + 0.3))
         icon_rec(c, 300, 220, 110 * ra, clamp(ra), t)
@@ -670,82 +673,491 @@ def sc_pq(c, t):
         caption(c, "harvest now, decrypt later:  still locked", t, t_tomorrow, le("l18") + 0.5, y=H - 70, size=36, accent=True)
 
 
-# ═════════════════════════════════════════════════════════════════ S6 onboarding + leak guard
-t_bob = wt("l19", "Bob")
-t_sync = wt("l19", "sync")
-t_appr = wt("l20", "approves")
-t_lights = wt("l20", "lights")
+def pq_suite(c, t):
+    """p19: every change is signed; the suite (CNSA 2.0) as four plates, then the atom bounces off."""
+    t_signed = wt("p19", "signed")
+    t_alg = wt("p19", "algorithms")
+    t_cnsa = wt("p19", "c")
+    t_out = wt("p19", "outlast")
+    cx = 960
+    # a signed change: op card with a seal
+    a = out_cubic(prog(t, ls("p19") - 0.15, ls("p19") + 0.2)) * (1 - prog(t, t_alg - 0.3, t_alg))
+    if a > 0:
+        rrect(c, cx - 300, 300, 600, 220, 24, PANEL, a, line=LINE, lw=3)
+        text(c, "change:  add bob → dev", cx - 260, 380, 30, PAPER, a, 600, "mono", "left")
+        text(c, "author:  alice · 92160ce5…", cx - 260, 430, 26, DIM, a, 500, "mono", "left")
+        sp = out_back(prog(t, t_signed, t_signed + 0.35), 2.0)
+        if sp > 0:
+            c.save()
+            c.translate(cx + 230, 500)
+            c.rotate(-12)
+            c.scale(sp, sp)
+            circle(c, 0, 0, 74, mix(PANEL, GOLD, 0.35), a, line=GOLD, lw=5)
+            text(c, "signed", 0, -4, 24, GOLD, a, 800)
+            text(c, "ML-DSA-87", 0, 26, 18, GOLD, a, 600, "mono")
+            c.restore()
+    plates = [("ML-KEM-1024", "key exchange", MAG), ("ML-DSA-87", "signatures", GOLD), ("AES-256-GCM", "encryption", BLUE), ("SHA-384", "hashing", OK)]
+    for i, (nm, role, cc) in enumerate(plates):
+        k = out_back(prog(t, t_alg + i * 0.12, t_alg + 0.35 + i * 0.12))
+        if k <= 0:
+            continue
+        x = 300 + i * 440
+        y = 640 + (1 - k) * 60
+        rrect(c, x - 190, y - 80, 380, 160, 22, mix(PANEL, cc, 0.14), clamp(k), line=cc, lw=3)
+        text(c, nm, x, y + 2, 34, cc, clamp(k), 700, "mono")
+        text(c, role, x, y + 46, 24, DIM, clamp(k), 500)
+    ca = out_cubic(prog(t, t_cnsa - 0.1, t_cnsa + 0.3))
+    if ca > 0:
+        text(c, "CNSA 2.0", cx, 380, 96, PAPER, ca, 800, track=4)
+        text(c, "via AWS-LC · the suite chosen to outlast quantum computers", cx, 450, 28, DIM, ca, 500)
+    qa = out_cubic(prog(t, t_out - 0.3, t_out + 0.1))
+    if qa > 0:
+        icon_atom(c, 1640, 820, 100 * qa, PAPER, clamp(qa) * 0.9, t)
+        bp = prog(t, t_out, t_out + 0.7)
+        if bp > 0:
+            k = min(bp * 1.6, 1)
+            line(c, 1590, 800, lerp(1590, 1300, k), lerp(800, 560, k), MAG, 6, 1 - prog(bp, 0.6, 1))
+            if bp > 0.6:
+                glow(c, 1300, 560, 90, PAPER, 0.6 * (1 - prog(bp, 0.6, 1)))
+
+
+ev(wt("p19", "signed"), "stamp", 0.8, 0.3)
+for i in range(4):
+    ev(wt("p19", "algorithms") + i * 0.12, "pop", 0.6, -0.6 + i * 0.4)
+ev(wt("p19", "c"), "reveal", 0.6)
+ev(wt("p19", "outlast") + 0.4, "deflect", 0.8, 0.4)
+
+
+# ═════════════════════════════════════════════════════════════════ shared helpers (film v2)
+FLOOR = 960
+BOB_X, ALICE_X = 1640, 300
+
+
+def floor(c, t, tint=None, tint_a=0.0):
+    digital_bg(c, t, tint, tint_a)
+    c.drawRect(skia.Rect.MakeXYWH(0, FLOOR, W, H - FLOOR), fill(INK2, 0.9))
+    line(c, 0, FLOOR, W, FLOOR, LINE, 3)
+
+
+def term(c, t, x, y, w, rows, title="alice@laptop", a=1.0, size=27, gap=50, accent=LINE, h=None):
+    """A terminal: rows = [(t0, text, kind, color)]; kind 'cmd' types after a prompt, 'out' fades in."""
+    vis = [r for r in rows if t >= r[0]]
+    hh = h or (110 + gap * max(1, len(rows)))
+    panel(c, x, y, w, hh, title, a, accent=accent)
+    yy = y + 96
+    for (t0, s, kind, cc) in rows:
+        if t < t0:
+            break
+        if kind == "cmd":
+            text(c, "$ " + typed(s, t, t0, 34), x + 36, yy, size, cc or PAPER, a, 500, "mono", "left")
+        else:
+            text(c, s, x + 36, yy, size * 0.9, cc or DIM, a * out_cubic(prog(t, t0, t0 + 0.25)), 500, "mono", "left")
+        yy += gap
+    return len(vis)
+
+
+def chip(c, x, y, s, color, a=1.0, size=22, fill_a=0.18):
+    w = text_w(s, size, 600, "mono") + 30
+    rrect(c, x - w / 2, y - size * 0.95, w, size * 1.7, size * 0.85, mix(PANEL, color, fill_a), a, line=color, lw=2.5)
+    text(c, s, x, y + size * 0.32, size, color if fill_a < 0.5 else INK, a, 600, "mono")
+    return w
+
+
+def group_slab(c, t, x, y, w, name, color, members, a=1.0, badge=None, h=150, gone=None, enter=None):
+    """A group: colored slab with its members' heads. gone/enter: {member: progress} for animated leave/join."""
+    if a <= 0:
+        return
+    rrect(c, x, y + 10, w, h, 24, (0, 0, 0), 0.4 * a, blur=14)
+    rrect(c, x, y, w, h, 24, mix(PANEL, color, 0.14), a, line=color, lw=3, lalpha=a)
+    rrect(c, x, y, 14, h, 7, color, a)
+    text(c, name, x + 40, y + 48, 34, color, a, 700, align="left")
+    icon_lock(c, x + w - 44, y + 40, 34, color, a)
+    if badge:
+        chip(c, x + w - 150, y + 44, badge, color, a, 20)
+    for j, g in enumerate(members):
+        ga = a
+        dy = 0
+        if gone and g in gone:
+            ga *= 1 - gone[g]
+            dy = -gone[g] * 60
+        if enter and g in enter:
+            ga *= enter[g]
+        avatar(c, g, x + 70 + j * 84, y + h - 48 + dy, 32 * (0.5 + 0.5 * ga) if ga > 0 else 0, t, ring=color, alpha=clamp(ga), seed=j)
+
+
+# ═════════════════════════════════════════════════════════════════ recap
+t_r_lock = wt("r01", "lock")
+t_r_hand = wt("r01", "hand")
+t_r_keys = wt("r01", "keys")
+t_r_week = wt("r02", "week")
+ev(t_r_lock, "lock", 0.7, -0.5)
+ev(t_r_hand, "whoosh", 0.5, 0)
+ev(t_r_keys, "unlock", 0.7, 0.5)
+ev(wt("r02", "watch"), "pop", 0.5)
+for i in range(5):
+    ev(t_r_week + 0.1 + i * 0.09, "tick", 0.5, -0.4 + i * 0.2)
+
+
+def sc_recap(c, t):
+    host_on_set(c, t, "host_explain" if t < ls("r02") else "host_base", x=560, feet=1030, height=860)
+    steps = [(t_r_lock, "lock each layer"), (t_r_hand, "hand out the boxes"), (t_r_keys, "keys decide")]
+    for i, (ti, lbl) in enumerate(steps):
+        k = out_back(prog(t, ti - 0.1, ti + 0.3)) * (1 - prog(t, ls("r02") + 0.2, ls("r02") + 0.6))
+        if k <= 0:
+            continue
+        x, y = 1030 + i * 300, 360
+        rrect(c, x - 125, y - 125, 250, 250, 30, INK, 0.75 * clamp(k), line=LINE, lw=2)
+        if i == 0:
+            sealed_box(c, x, y - 15, 120 * k, MAG, readable=0.0, a=clamp(k), t=t)
+        elif i == 1:
+            for j in range(3):
+                sealed_box(c, x - 60 + j * 60, y - 15 - (j == 1) * 20, 56 * k, (MAG, AMBER, BLUE)[j], readable=0.0, a=clamp(k), t=t)
+        else:
+            sealed_box(c, x - 40, y - 15, 90 * k, MAG, readable=smooth(prog(t, ti + 0.2, ti + 0.7)), a=clamp(k), t=t)
+            icon_key(c, x + 55, y - 15, 54 * k, GOLD, clamp(k))
+        text(c, f"{i + 1}  {lbl}", x, y + 95, 24, PAPER, clamp(k), 600)
+    # one week: five days fall into a strip
+    if t >= ls("r02"):
+        for i, d in enumerate(["MON", "TUE", "WED", "THU", "FRI"]):
+            k = out_back(prog(t, t_r_week + 0.1 + i * 0.09, t_r_week + 0.45 + i * 0.09))
+            if k <= 0:
+                continue
+            x = 1010 + i * 176
+            y = 420 - (1 - k) * 80
+            rrect(c, x - 74, y - 90, 148, 180, 20, PAPER, clamp(k))
+            rrect(c, x - 74, y - 90, 148, 46, 20, RED, clamp(k))
+            text(c, d, x, y - 56, 24, PAPER, clamp(k), 800)
+            text(c, str(12 + i), x, y + 44, 64, INK, clamp(k), 800)
+        caption(c, "one week, one team", t, wt("r02", "watch"), le("r02") + 0.3, y=H - 90, size=38, accent=True)
+
+
+# ═════════════════════════════════════════════════════════════════ team
+t_alice = wt("w01", "alice")
+t_monday = wt("w01", "monday")
+TEAM = [("alice", "alice2_base", t_alice, "Alice", "runs the team", 470, MAG),
+        ("bob", "bob2_wave", wt("w02", "bob"), "Bob", "starts tomorrow", 860, MAG),
+        ("ci", "ci_base", wt("w02", "runner"), "CI runner", "deploys", 1230, AMBER),
+        ("robot", "robot_base", wt("w02", "agent"), "AI agent", "helps write code", 1580, BLUE)]
+for (_, _, ti, *_r) in TEAM:
+    ev(ti, "pop", 0.7, (_r[2] - 960) / 960)
+ev(t_alice - 0.3, "steps", 0.5, -0.5)
+
+
+def sc_team(c, t):
+    set_bg(c, t)
+    for g, pose, ti, name, role, x, cc in TEAM:
+        if g == "alice":
+            walk = prog(q(t), ti - 0.6, ti + 0.4)
+            xx = lerp(-200, x, out_cubic(walk))
+            pose = "alice2_type" if t > t_monday + 0.3 else pose
+            clay(c, g, pose, xx, 1000 - abs(math.sin(q(t) * math.pi * 4)) * 10 * (0 < walk < 1), 520, t, shadow="set")
+            k = prog(t, ti + 0.2, ti + 0.5)
+        else:
+            k = out_back(prog(q(t), ti - 0.1, ti + 0.25))
+            if k <= 0:
+                continue
+            h = {"bob": 520, "ci": 500, "robot": 470}[g]
+            clay(c, g, pose, x, 1000, h * clamp(k, 0, 1.2), t, shadow="set", alpha=clamp(k * 2))
+            k = prog(t, ti + 0.15, ti + 0.45)
+        if k > 0:
+            w = max(text_w(name, 34, 700), text_w(role, 24, 500)) + 50
+            rrect(c, x - w / 2, 120, w, 112, 18, INK, 0.78 * k, line=cc, lw=3, lalpha=k)
+            text(c, name, x, 168, 34, cc, k, 700)
+            text(c, role, x, 210, 24, PAPER, k, 500)
+    caption(c, "Monday morning", t, t_monday - 0.1, le("w01") + 0.2, y=H - 50, size=34, accent=True)
+
+
+# ═════════════════════════════════════════════════════════════════ setup (Mon)
+t_init = wt("s01", "init")
+t_ident = wt("s01", "identity")
+t_never = wt("s01", "never")
+t_keychain = wt("s01", "keychain")
+t_dev = wt("s02", "dev")
+t_prodg = wt("s02", "prod")
+t_rule = wt("s03", "rule")
+t_two = wt("s03", "two")
+t_thu = wt("s03", "thursday")
+t_snap = wt("s04", "snapshot")
+t_locked = wt("s04", "locked")
+ev(t_init - 0.3, "type", 0.6, 0.4)
+ev(t_ident, "pop", 0.6, 0.4)
+ev(t_keychain, "lock", 0.7, -0.4)
+ev(t_dev - 0.3, "type", 0.5, 0.4)
+ev(t_dev + 0.2, "land", 0.6, 0.3)
+ev(t_prodg + 0.2, "land", 0.6, 0.3)
+ev(t_two, "ding", 0.7, 0.3)
+ev(t_thu, "tick", 0.5, 0.6)
+ev(t_snap - 0.2, "type", 0.5)
+for k in range(5):
+    ev(t_snap + 0.3 + k * 0.08, "zip", 0.35, 0.3)
+ev(t_locked, "lock", 0.9, 0.3)
+
+
+def sc_setup(c, t):
+    floor(c, t)
+    clay(c, "alice", "alice2_type", ALICE_X, FLOOR + 10, 470, t, shadow="digital")
+    rows = [(t_init - 0.35, "tint init alice", "cmd", None),
+            (t_ident, "✓ device alice · 92160ce5…", "out", OK),
+            (t_never - 0.3, "  ML-KEM-1024 · P-384 · ML-DSA-87 keys", "out", None),
+            (t_keychain - 0.2, "  vault: OS keychain + TPM", "out", None),
+            (t_dev - 0.3, "tint group create dev", "cmd", None),
+            (t_prodg - 0.2, "tint group create prod", "cmd", None),
+            (t_rule + 0.2, "  prod: quorum 2 (default for prod)", "out", AMBER),
+            (t_snap - 0.25, "tint snapshot", "cmd", None),
+            (t_locked - 0.1, "✓ code · dev · prod sealed", "out", OK)]
+    term(c, t, 600, 90, 760, rows, gap=46, h=520)
+    # her keys stay inside the laptop
+    ka = out_cubic(prog(t, t_ident, t_ident + 0.3))
+    if ka > 0:
+        x, y = 1630, 330
+        rrect(c, x - 170, y - 120, 340, 240, 26, INK, 0.8 * ka, line=LINE, lw=2)
+        icon_laptop(c, x, y + 10, 150, PAPER, ka)
+        icon_key(c, x, y - 10, 50, GOLD, ka)
+        lk = out_back(prog(t, t_keychain - 0.1, t_keychain + 0.3))
+        if lk > 0:
+            icon_lock(c, x + 70, y - 60, 46 * lk, GOLD, clamp(lk))
+        text(c, "never leaves this laptop", x, y + 150, 24, DIM, prog(t, t_never, t_never + 0.3) * ka, 500)
+    # the groups
+    for name, cc, ti, yy in (("dev", MAG, t_dev, 700), ("prod", AMBER, t_prodg, 860)):
+        k = out_cubic(prog(t, ti + 0.1, ti + 0.45))
+        if k <= 0:
+            continue
+        badge = "quorum 2" if name == "prod" and t > t_rule + 0.2 else ("quorum 1" if name == "dev" and t > t_rule + 0.2 else None)
+        group_slab(c, t, 600 + (1 - k) * 40, yy - 75 - (FLOOR - 900) * 0, 760, name, cc, ["alice"], k, badge=badge, h=130)
+        if name == "prod":
+            tw_ = prog(t, t_two - 0.05, t_two + 0.2) * (1 - prog(t, t_two + 1.2, t_two + 1.6))
+            if tw_ > 0:
+                rrect(c, 594, yy - 81, 772, 142, 28, None, tw_, line=AMBER, lw=6)
+                for j in range(2):
+                    circle(c, 1100 + j * 60, yy - 10, 20, None, tw_, line=AMBER, lw=4)
+                text(c, "2 people must agree", 1290, yy + 0, 22, AMBER, tw_, 700)
+        # snapshot: files fall into the groups and lock
+        if t > t_snap + 0.2:
+            for j in range(2 if name == "dev" else 1):
+                fk = prog(t, t_snap + 0.3 + j * 0.1 + (name == "prod") * 0.25, t_snap + 0.9 + j * 0.1 + (name == "prod") * 0.25)
+                if fk > 0:
+                    bx = lerp(980, 1080 + j * 80, out_cubic(fk))
+                    by = lerp(560, yy - 20, out_cubic(fk))
+                    sealed_box(c, bx, by, 54, cc, readable=1.0 - 0.0 * fk, t=t)
+    if t > t_thu - 0.1:
+        k = out_back(prog(t, t_thu - 0.1, t_thu + 0.25)) * (1 - prog(t, le("s03") + 0.3, le("s03") + 0.7))
+        if k > 0:
+            c.save()
+            c.translate(1580, 800)
+            c.rotate(6)
+            c.scale(k, k)
+            rrect(c, -110, -90, 220, 180, 18, PAPER, 1)
+            rrect(c, -110, -90, 220, 50, 18, RED, 1)
+            text(c, "THU", 0, -55, 26, PAPER, 1, 800)
+            text(c, "remember", 0, 30, 28, INK, 1, 700)
+            c.restore()
+
+
+# ═════════════════════════════════════════════════════════════════ join (Tue)
+t_paste_chat = wt("j01", "pastes")
+t_forever = wt("j01", "forever")
+t_serve = wt("j02", "serve")
+t_ticket = wt("j02", "ticket")
+t_dials = wt("j02", "dials")
+t_digits = wt("j03", "digits")
+t_reads = wt("j03", "reads")
+t_checks = wt("j03", "checks")
+t_att = wt("j04", "attacker")
+t_match = wt("j04", "match")
+t_trick = wt("j04", "trick")
+t_adds = wt("j05", "adds")
+t_admin = wt("j05", "admin")
+t_lights2 = wt("j05", "lights")
+t_remote = wt("j06", "remotely")
+t_card = wt("j06", "card")
+t_safety = wt("j06", "safety")
+t_call = wt("j06", "call")
+ev(t_paste_chat, "type", 0.6, 0)
+ev(t_paste_chat + 0.5, "pop", 0.6, 0)
+ev(t_forever, "alarm", 0.6, 0)
+ev(ls("j02"), "swish", 0.5)
+ev(t_serve - 0.2, "type", 0.5, -0.5)
+ev(t_ticket, "whoosh", 0.6, 0)
+ev(t_dials, "dial", 0.8, 0.3)
+ev(t_digits, "pop", 0.6, -0.4)
+ev(t_digits + 0.1, "pop", 0.6, 0.4)
+ev(t_checks + 0.2, "ding", 0.7, 0.5)
+ev(t_att, "buzz_soft", 0.7, 0)
+ev(t_match - 0.1, "buzz", 0.8, 0)
+ev(t_trick, "chime", 0.6)
+ev(t_adds - 0.2, "type", 0.5, -0.5)
+ev(t_admin + 0.2, "key", 0.6, 0.4)
+ev(t_lights2, "sparkle", 1.0, 0.5)
+ev(t_card, "card", 0.7, 0.3)
+ev(t_call, "dial", 0.5, 0)
+PAIR = "4827-1950"
+SAFETY = "30417 88265 10932 77401 52368 90114 63587 21049 85730 14962 47208 69351"
+
+
+def bob_laptop(c, t, x, y, w, lit_dev, lit_prod, a=1.0, title="bob's laptop", extra=None):
+    panel(c, x, y, w, 300, title, a)
+    for i, (kind, rd) in enumerate([("code", 1.0), ("dev", lit_dev), ("prod", lit_prod)]):
+        bx = x + w / 2 + (i - 1) * (w / 3.4)
+        sealed_box(c, bx, y + 165, 110, KIND_COL[kind], readable=rd, a=a, t=t)
+        text(c, kind, bx, y + 270, 24, DIM if rd < 0.5 else KIND_COL[kind], a, 600)
+
+
+def sc_join(c, t):
+    if t < ls("j02") + 0.1:
+        # the old way: a .env pasted into chat, and it lives there forever
+        digital_bg(c, t)
+        x, y, w, h = 460, 120, 1000, 640
+        panel(c, x, y, w, h, "#team-chat", 1)
+        text(c, "# team-chat", x + 40, y + 96, 28, PAPER, 1, 700, align="left")
+        line(c, x + 30, y + 124, x + w - 30, y + 124, LINE, 2)
+        avatar(c, "bob", x + 70, y + 190, 30, t)
+        text(c, "bob  9:01", x + 120, y + 180, 22, DIM, 1, 600, align="left")
+        text(c, "hi all! first day :)  where do I get the env?", x + 120, y + 214, 26, PAPER, 1, 500, align="left")
+        pk = out_cubic(prog(t, t_paste_chat - 0.1, t_paste_chat + 0.3))
+        if pk > 0:
+            avatar(c, "alice", x + 70, y + 300, 30, t, alpha=pk)
+            text(c, "alice  9:03", x + 120, y + 290, 22, DIM, pk, 600, align="left")
+            rrect(c, x + 120, y + 310, 760, 170, 14, INK, pk, line=LINE, lw=2)
+            chat = ["DATABASE_URL=postgres://app:hunter2@db/app", "STRIPE_KEY=sk_live_51HxQ2aliceRealKey", "OPENAI_API_KEY=sk-proj-8fQx2LmZ"]
+            for i, (s_, (_, _, cc)) in enumerate(zip(chat, ENV_LINES)):
+                text(c, s_, x + 146, y + 360 + i * 44, 22, cc, pk, 500, "mono", "left")
+        fk = prog(t, t_forever - 0.2, t_forever + 0.3)
+        if fk > 0:
+            glow(c, x + 500, y + 400, 380, RED, 0.25 * fk * (0.6 + 0.4 * math.sin(t * 10)))
+            rrect(c, x + 116, y + 306, 768, 178, 16, None, fk, line=RED, lw=4)
+            yrs = int(clamp((t - t_forever) / 1.2) * 3)
+            text(c, ["still here: 1 day later", "still here: 1 year later", "still here: 3 years later", "still here: 3 years later"][yrs],
+                 x + w / 2, y + 560, 30, RED, fk, 700)
+            text(c, "searchable · in backups · in every export", x + w / 2, y + 604, 22, DIM, fk, 500)
+        xk = prog(t, ls("j02") - 0.1, ls("j02") + 0.15)
+        if xk > 0:
+            icon_cross(c, 960, 440, 520, RED, 0.9, xk)
+        return
+    floor(c, t)
+    apose = "alice2_type" if t < t_reads - 0.1 or t > t_adds - 0.3 else "alice2_approve" if t < t_reads + 1.4 else "alice2_base"
+    clay(c, "alice", apose, ALICE_X, FLOOR + 10, 450, t, shadow="digital")
+    bpose = "bob2_base"
+    if t_checks - 0.1 <= t < t_att:
+        bpose = "bob2_read"
+    elif t_lights2 <= t < t_lights2 + 2.4:
+        bpose = "bob2_joy"
+    elif t >= t_card - 0.2:
+        bpose = "bob2_read"
+    clay(c, "bob", bpose, BOB_X, FLOOR + 10, 480, t, shadow="digital")
+    if t < t_digits - 0.2:
+        # tint serve → ticket → direct dial
+        term(c, t, 470, 110, 560, [(t_serve - 0.25, "tint serve", "cmd", None), (t_serve + 0.5, "ticket: tint1qx8f…a7d", "out", GOLD)], size=26, h=230)
+        tk = prog(t, t_ticket - 0.1, t_ticket + 0.8)
+        if 0 < tk < 1:
+            k = in_out(tk)
+            chip(c, lerp(760, BOB_X - 120, k), lerp(330, 520, k) - math.sin(k * math.pi) * 140, "ticket", GOLD, 1)
+        dk = prog(t, t_dials, t_dials + 0.7)
+        if dk > 0:
+            p0, p1 = (BOB_X - 120, 560), (ALICE_X + 150, 560)
+            line(c, p0[0], p0[1], lerp(p0[0], p1[0], out_cubic(dk)), lerp(p0[1], p1[1], out_cubic(dk)), GOLD, 7, 0.95)
+            if dk > 0.5:
+                chip(c, 960, 520, "iroh · direct, no server", GOLD, prog(dk, 0.5, 0.8), 22)
+        return
+    # pairing codes on both screens
+    mid = t_att <= t < t_trick
+    ac, bc = PAIR, PAIR
+    bad = mid and t >= t_match - 0.25
+    if bad:
+        bc = "7731-0264"
+    for side, (x, code) in enumerate([(ALICE_X + 340, ac), (BOB_X - 340, bc)]):
+        if t >= t_adds - 0.2:
+            break
+        k = out_back(prog(t, t_digits - 0.2 + side * 0.1, t_digits + 0.15 + side * 0.1))
+        if k <= 0:
+            continue
+        cc = RED if bad and side == 1 else GOLD
+        rrect(c, x - 190, 190, 380, 220, 26, PANEL, clamp(k), line=cc, lw=3)
+        text(c, "pairing code", x, 250, 22, DIM, clamp(k), 500)
+        text(c, code, x, 340, 58 * k, cc, clamp(k), 800, "mono")
+        if side == 0 and t_reads <= t < t_att:
+            ba = prog(t, t_reads, t_reads + 0.2)
+            rrect(c, ALICE_X - 40, 450, 300, 70, 35, PAPER, ba)
+            text(c, "“4827… 1950”", ALICE_X + 110, 496, 26, INK, ba, 700)
+        if side == 1 and t_checks + 0.1 <= t < t_att:
+            icon_check(c, x + 150, 210, 54, OK, prog(t, t_checks + 0.1, t_checks + 0.3))
+    if mid:
+        ta = out_back(prog(q(t), t_att - 0.1, t_att + 0.3))
+        clay(c, "thief", "thief_base", 960, FLOOR + 10, 380 * clamp(ta, 0, 1.1), t, shadow="digital", alpha=clamp(ta * 2))
+        if t > t_att + 0.4:
+            # swapped keys in the middle
+            for j in range(2):
+                kx = 960 + (j - 0.5) * 220 * math.sin((t - t_att) * 4)
+                icon_key(c, kx, 560 + j * 50, 46, RED, 0.9)
+        if bad:
+            text(c, "codes don't match → stop", 960, 470, 34, RED, prog(t, t_match - 0.2, t_match + 0.1), 800)
+    elif t >= t_trick and t < t_adds - 0.2:
+        text(c, "same code on both screens = nobody in the middle", 960, 470, 30, OK, prog(t, t_trick, t_trick + 0.3), 700)
+    if t >= t_adds - 0.3 and t < t_card - 0.25:
+        term(c, t, 460, 90, 700, [(t_adds - 0.3, "tint group add dev bob", "cmd", None),
+                                  (t_admin - 0.2, "tint group add prod bob --admin", "cmd", None)], size=24, gap=46, h=210)
+        lit = smooth(prog(t, t_lights2, t_lights2 + 0.5))
+        bob_laptop(c, t, 560, 340, 760, lit, lit)
+        if 0 < lit < 1:
+            for k in range(12):
+                ang = k / 12 * math.tau
+                r = 80 + 200 * lit
+                circle(c, 940 + math.cos(ang) * r, 505 + math.sin(ang) * r * 0.6, 6 * (1 - lit), MAG, 1 - lit)
+        kp = prog(t, t_admin + 0.2, t_admin + 1.0)
+        if 0 < kp < 1:
+            k = in_out(kp)
+            icon_key(c, lerp(ALICE_X + 120, 940, k), lerp(420, 500, k) - math.sin(k * math.pi) * 160, 60, GOLD, 1)
+    if t >= t_card - 0.25:
+        # async: a public card + a 60-digit safety number read over a call
+        ck = out_back(prog(t, t_card - 0.2, t_card + 0.25))
+        if ck > 0:
+            k = in_out(prog(t, t_card + 0.2, t_card + 1.2))
+            cx = lerp(BOB_X - 250, ALICE_X + 330, k)
+            c.save()
+            c.translate(cx, 300 - math.sin(k * math.pi) * 60)
+            c.rotate(-4 + 8 * k)
+            c.scale(clamp(ck, 0, 1.2), clamp(ck, 0, 1.2))
+            rrect(c, -150, -90, 300, 180, 18, PAPER, 1)
+            avatar(c, "bob", -90, -20, 40, t)
+            text(c, "bob", 10, -26, 30, INK, 1, 800, align="left")
+            text(c, "public card", 10, 8, 20, (90, 96, 110), 1, 600, align="left")
+            text(c, "tintcard1q…", -120, 66, 20, (90, 96, 110), 1, 500, "mono", "left")
+            c.restore()
+        sk = out_cubic(prog(t, t_safety - 0.2, t_safety + 0.3))
+        if sk > 0:
+            rrect(c, 470, 520, 980, 250, 24, PANEL, sk, line=GOLD, lw=3)
+            text(c, "safety number", 960, 570, 22, DIM, sk, 500)
+            groups = SAFETY.split()
+            for i, gname in enumerate(groups):
+                n = int(clamp((t - t_safety) / 1.2) * len(groups) + 0.999)
+                if i >= n:
+                    break
+                text(c, gname, 530 + (i % 6) * 146, 640 + (i // 6) * 56, 32, GOLD, sk, 700, "mono", "left")
+        pk = out_back(prog(t, t_call - 0.1, t_call + 0.3))
+        if pk > 0:
+            chip(c, 960, 830, "compared on a call  →  tint trust", OK, clamp(pk), 24)
+
+
+# ═════════════════════════════════════════════════════════════════ work (Tue): run + leak guard
 t_runs = wt("l21", "runs")
 t_disk = wt("l21", "disk")
 t_paste = wt("l22", "pastes")
 t_refused = wt("l22", "Refused")
 t_exact = wt("l22", "exact")
-ev(t_bob, "steps", 0.6, 0.5)
-ev(t_sync, "whoosh", 0.6, -0.2)
-ev(t_appr, "chime", 0.9, -0.4)
-ev(t_appr + 0.4, "key", 0.6, 0.3)
-ev(t_lights, "sparkle", 1.0, 0.4)
 ev(t_runs, "type", 0.6, 0.3)
 ev(wt("l21", "flow"), "zip", 0.6, 0.3)
 ev(t_disk, "thud", 0.5, 0.3)
 ev(t_paste - 0.2, "type", 0.7, 0.3)
 ev(t_refused, "buzz", 1.0, 0.2)
 ev(t_exact, "ding", 0.7, 0.2)
-BOB_X, ALICE_X, FLOOR = 1640, 380, 960
 
 
-def bob_panel(c, t, a=1.0):
-    x, y, w, h = 860, 110, 820, 330
-    panel(c, x, y, w, h, "bob's laptop", a)
-    lit = smooth(prog(t, t_lights, t_lights + 0.5))
-    for i, (kind, label) in enumerate([("code", "code"), ("dev", "dev"), ("prod", "prod")]):
-        rd = {"code": 1.0, "dev": lit, "prod": 0.0}[kind]
-        if t < t_appr and kind == "code":
-            rd = 1.0
-        sealed_box(c, x + 160 + i * 250, y + 175, 120, KIND_COL[kind], readable=rd, a=a, t=t)
-        text(c, label, x + 160 + i * 250, y + 290, 24, DIM if rd < 0.5 else KIND_COL[kind], a, 600)
-    if lit > 0 and lit < 1:
-        for k in range(10):
-            ang = k / 10 * math.tau
-            r = 80 + 120 * lit
-            circle(c, x + 410 + math.cos(ang) * r, y + 175 + math.sin(ang) * r * 0.7, 5 * (1 - lit), MAG, 1 - lit)
-
-
-def sc_onboard(c, t):
-    digital_bg(c, t)
-    c.drawRect(skia.Rect.MakeXYWH(0, FLOOR, W, H - FLOOR), fill(INK2, 0.9))
-    line(c, 0, FLOOR, W, FLOOR, LINE, 3)
-    # Alice (always there), Bob walks in on his name
-    apose = "alice2_approve" if t_appr <= t < t_appr + 2.6 else "alice2_base"
-    clay(c, "alice", apose, ALICE_X, FLOOR + 10, 430, t, shadow="digital")
-    # join request travels Bob → Alice
-    jp = prog(t, t_sync, t_sync + 0.9)
-    if 0 < jp < 1.4 and t < t_appr + 0.2:
-        k = in_out(min(jp, 1))
-        x = lerp(BOB_X - 160, ALICE_X + 180, k)
-        y = 560 - math.sin(k * math.pi) * 120
-        w = text_w("join request · bob", 22, 600, "mono") + 30
-        rrect(c, x - w / 2, y - 22, w, 44, 22, PANEL, 1, line=PAPER, lw=2)
-        text(c, "join request · bob", x, y + 8, 22, PAPER, 1, 600, "mono")
-    # approval: check + a key flies to Bob
-    ap = pop(t, t_appr)
-    if ap > 0 and t < t_runs:
-        circle(c, ALICE_X + 40, 380, 46 * ap, OK, 0.22 * clamp(ap))
-        icon_check(c, ALICE_X + 40, 380, 60 * ap, OK, clamp(ap))
-        kp = prog(t, t_appr + 0.35, t_appr + 1.2)
-        if 0 < kp < 1:
-            k = in_out(kp)
-            icon_key(c, lerp(ALICE_X + 40, BOB_X - 60, k), lerp(380, 520, k) - math.sin(k * math.pi) * 160, 60, GOLD, 1)
-        if t > t_appr + 0.3:
-            text(c, "epoch keys wrapped to bob (X-Wing)", ALICE_X + 40, 460, 22, DIM, prog(t, t_appr + 0.3, t_appr + 0.6), 500)
-    # Bob's laptop → terminal → editor
-    if t < t_runs:
-        bob_panel(c, t, out_cubic(prog(t, t_bob + 0.3, t_bob + 0.7)))
-    elif t < t_paste - 0.3:
-        x, y, w, h = 720, 110, 920, 440
+def sc_work(c, t):
+    floor(c, t)
+    clay(c, "alice", "alice2_base", ALICE_X - 60, FLOOR + 10, 400, t, shadow="digital", alpha=0.95)
+    if t < t_paste - 0.3:
+        x, y, w, h = 560, 110, 920, 440
         panel(c, x, y, w, h, "bob@laptop", 1)
         text(c, "$ " + typed("tint run -- pnpm dev", t, t_runs, 30), x + 40, y + 100, 30, PAPER, 1, 500, "mono", "left")
-        # dev layer → process, never to disk
         sealed_box(c, x + 130, y + 230, 110, MAG, readable=1.0, t=t)
         text(c, "dev layer", x + 130, y + 325, 22, MAG, 1, 600)
         rrect(c, x + 560, y + 160, 300, 140, 22, mix(PANEL, OK, 0.12), 1, line=OK, lw=3)
@@ -765,7 +1177,7 @@ def sc_onboard(c, t):
             text(c, ".env on disk:  none", x + 560, y + 383, 24, PAPER, clamp(dk), 600, "mono", "right")
             icon_check(c, x + 800, y + 373, 40, OK, prog(t, t_disk + 0.1, t_disk + 0.3))
     else:
-        x, y, w, h = 600, 110, 980, 500
+        x, y, w, h = 500, 110, 980, 500
         dx, dy = shake(t, t_refused, 18)
         c.save()
         c.translate(dx, dy)
@@ -791,33 +1203,358 @@ def sc_onboard(c, t):
         c.restore()
         ex = out_cubic(prog(t, t_exact - 0.6, t_exact))
         if ex > 0:
-            # exact match against a value Bob can read
-            tx, ty = 660, 740
+            tx, ty = 560, 740
             rrect(c, tx - 40, ty - 50, 760, 90, 18, mix(PANEL, MAG, 0.15), ex, line=MAG, lw=3)
             text(c, "dev:  STRIPE_KEY = sk_live_51HxQ2aliceRealKey", tx, ty + 6, 24, PAPER, ex, 600, "mono", "left")
             line(c, x + 400, y + 290, tx + 300, ty - 50, MAG, 4, ex, dash=[10, 8])
             text(c, "exact match", tx + 520, ty - 70, 26, MAG, ex, 700)
-    walk = prog(q(t), t_bob - 0.1, t_bob + 0.9)
-    bx = lerp(W + 250, BOB_X, out_cubic(walk))
-    bob_y = FLOOR + 10 - abs(math.sin(q(t) * math.pi * 4)) * 10 * (0 < walk < 1)
-    if t < t_appr:
-        bpose = "bob2_wave"
-    elif t < t_paste:
-        bpose = "bob2_joy" if t_lights <= t < t_lights + 2.2 else "bob2_base"
-    else:
+    bpose = "bob2_base"
+    if t >= t_paste:
         bpose = "bob2_oops" if t < t_exact + 1.0 else "bob2_base"
-    clay(c, "bob", bpose, bx, bob_y, 470, t, shadow="digital")
+    elif t_runs + 1.2 < t < t_disk + 1.5:
+        bpose = "bob2_joy"
+    clay(c, "bob", bpose, BOB_X, FLOOR + 10, 470, t, shadow="digital")
 
 
-# ═════════════════════════════════════════════════════════════════ S7 agents
-t_cap = wt("l23", "capability")
-t_notsec = wt("l23", "secret")
+# ═════════════════════════════════════════════════════════════════ mailbox (Wed)
+t_asleep = wt("m01", "asleep")
+t_newkey = wt("m01", "new")
+t_awake = wt("m02", "awake")
+t_remote2 = wt("m02", "remote")
+t_parks = wt("m03", "parks")
+t_hidden = wt("m03", "hidden")
+t_single = wt("m03", "single")
+t_pulls = wt("m04", "pulls")
+t_lit = wt("m04", "lights")
+t_online = wt("m04", "online")
+ev(t_asleep, "shimmer", 0.4, -0.5)
+ev(t_newkey, "pop", 0.6, -0.5)
+ev(wt("m02", "peer"), "dial", 0.6, 0.4)
+ev(t_awake, "buzz_soft", 0.7, -0.2)
+ev(t_remote2, "reveal", 0.7, 0)
+for k in range(4):
+    ev(t_parks + k * 0.15, "blip", 0.4, -0.3)
+ev(t_single, "lock", 0.7)
+for k in range(3):
+    ev(t_pulls + k * 0.2, "blip", 0.4, 0.4)
+ev(t_lit, "sparkle", 0.9, 0.5)
+ev(t_online, "ding", 0.6)
+GIT = (960, 330)
+
+
+def git_server(c, t, a, label=True, n_boxes=0, readable_for=None):
+    x, y = GIT
+    rrect(c, x - 200, y - 130, 400, 260, 28, mix(PANEL, PAPER, 0.06), a, line=PAPER, lw=3)
+    icon_server(c, x - 120, y - 20, 90, PAPER, a)
+    if label:
+        text(c, "git remote", x + 40, y - 70, 32, PAPER, a, 700)
+        text(c, "always on", x + 40, y - 34, 22, OK, a, 600)
+    for i in range(n_boxes):
+        sealed_box(c, x - 10 + (i % 3) * 66, y + 30 + (i // 3) * 66, 54, (MAG, BLUE, AMBER)[i % 3], readable=0.0, a=a, t=t)
+
+
+def sc_mailbox(c, t):
+    night = smooth(prog(t, ls("m01") - 0.3, ls("m01") + 0.6))
+    floor(c, t)
+    # left half: night at Alice's
+    c.drawRect(skia.Rect.MakeXYWH(0, 0, W / 2 - 200, FLOOR), fill((10, 14, 40), 0.55 * night))
+    circle(c, 160, 150, 46, PAPER, 0.85 * night)
+    circle(c, 182, 136, 42, (18, 22, 46), 0.95 * night)
+    text(c, "Alice · 3:04 am", 330, 240, 26, DIM, night, 600)
+    text(c, "Bob · 12:04 pm", BOB_X, 240, 26, DIM, night, 600)
+    circle(c, BOB_X + 150, 150, 40, GOLD, 0.7 * night)
+    clay(c, "alice", "alice2_sleep", ALICE_X, FLOOR + 10, 440, t, shadow="digital")
+    if night > 0.5:
+        for k in range(3):
+            ph = ((t * 0.6) + k / 3) % 1
+            text(c, "z", ALICE_X + 120 + ph * 80, 480 - ph * 160, 30 + 20 * ph, DIM, (1 - ph) * night, 800)
+    bpose = "bob2_base" if t < t_lit else "bob2_joy" if t < t_lit + 2.0 else "bob2_base"
+    clay(c, "bob", bpose, BOB_X, FLOOR + 10, 470, t, shadow="digital")
+    # the new key she added last night
+    nk = out_back(prog(t, t_newkey - 0.1, t_newkey + 0.3))
+    if nk > 0 and t < t_parks:
+        token(c, ALICE_X + 330, 560, "OPENAI_API_KEY", MAG, clamp(nk), scale=0.55)
+        text(c, "added last night", ALICE_X + 330, 620, 22, DIM, clamp(nk), 500)
+    # peer to peer: dial Alice… asleep
+    dp = prog(t, wt("m02", "peer"), wt("m02", "peer") + 0.6) * (1 - prog(t, t_remote2 - 0.4, t_remote2))
+    if dp > 0:
+        p0, p1 = (BOB_X - 140, 600), (ALICE_X + 160, 600)
+        k = out_cubic(min(1, dp))
+        line(c, p0[0], p0[1], lerp(p0[0], p1[0], k), p1[1], GOLD, 6, 0.9 * dp, dash=[14, 10])
+        if t > t_awake - 0.1:
+            icon_cross(c, ALICE_X + 220, 600, 90, RED, dp, prog(t, t_awake - 0.1, t_awake + 0.2))
+            text(c, "asleep", ALICE_X + 220, 680, 24, RED, dp, 700)
+    # the git remote: always on
+    ga = out_back(prog(t, t_remote2 - 0.15, t_remote2 + 0.3))
+    if ga > 0:
+        nb = int(clamp((t - t_parks) / 0.6) * 6) if t > t_parks else 0
+        git_server(c, t, clamp(ga), n_boxes=nb)
+        if t > t_parks - 0.2 and t < t_parks + 1.0:
+            # last night's push, replayed: boxes leave Alice's laptop for the remote
+            for i in range(6):
+                k = prog(t, t_parks - 0.2 + i * 0.1, t_parks + 0.4 + i * 0.1)
+                if 0 < k < 1:
+                    kk = in_out(k)
+                    sealed_box(c, lerp(ALICE_X + 120, GIT[0], kk), lerp(640, GIT[1] + 40, kk) - math.sin(kk * math.pi) * 100, 44,
+                               (MAG, BLUE, AMBER)[i % 3], readable=1 - kk, t=t)
+        ha = out_cubic(prog(t, t_hidden - 0.1, t_hidden + 0.3))
+        if ha > 0:
+            chip(c, GIT[0], GIT[1] + 180, "refs/tint/data  (hidden ref)", PAPER, ha, 22)
+        sa = out_cubic(prog(t, t_single - 0.3, t_single + 0.1)) * (1 - prog(t, t_pulls - 0.3, t_pulls))
+        if sa > 0:
+            text(c, "stores everything · opens nothing", GIT[0], GIT[1] - 170, 28, PAPER, sa, 700)
+        # Bob pulls
+        if t > t_pulls - 0.1:
+            for i in range(3):
+                k = prog(t, t_pulls - 0.1 + i * 0.2, t_pulls + 0.7 + i * 0.2)
+                if k <= 0:
+                    continue
+                kk = in_out(min(k, 1))
+                rd = smooth((kk - 0.75) / 0.25) * (1.0 if i != 2 else 0.0) if i < 2 else 0.0
+                bx = lerp(GIT[0] + 60 * i, 1250 + i * 70, kk)
+                by = lerp(GIT[1] + 40, 560, kk) - math.sin(kk * math.pi) * 90
+                sealed_box(c, bx, by, 54, (MAG, BLUE, AMBER)[i], readable=rd, t=t)
+            lk = out_back(prog(t, t_lit - 0.05, t_lit + 0.3))
+            if lk > 0:
+                token(c, 1320, 660, "OPENAI_API_KEY", MAG, clamp(lk), scale=0.55)
+    caption(c, "no one else had to be online", t, t_online - 0.4, le("m04") + 0.3, y=H - 40, size=34, accent=True)
+
+
+# ═════════════════════════════════════════════════════════════════ prod (Thu): quorum
+t_cideploy = wt("q01", "deploy")
+t_proposal = wt("q02", "proposal")
+t_waits = wt("q02", "waits")
+t_stolen = wt("q03", "stolen")
+t_thief = wt("q03", "thief")
+t_nothing = wt("q03", "nothing")
+t_second = wt("q03", "second")
+t_approves = wt("q04", "approves")
+t_sigs = wt("q04", "signatures")
+t_in = wt("q04", "in")
+t_fetch = wt("q05", "fetch")
+t_closed = wt("q05", "closed")
+ev(t_cideploy, "pop", 0.6, 0.6)
+ev(t_proposal, "card", 0.8, 0)
+ev(t_waits, "tick", 0.5)
+ev(t_stolen, "swish", 0.7, -0.4)
+ev(t_thief, "steps", 0.6, -0.4)
+ev(wt("q03", "adds"), "card", 0.6, 0)
+ev(t_nothing, "buzz_soft", 0.8)
+ev(t_second, "tick", 0.6, 0.5)
+ev(t_approves, "chime", 0.9, 0.5)
+ev(t_sigs, "stamp", 0.7)
+ev(t_in, "unlock", 0.9, 0.6)
+for k in range(6):
+    ev(t_fetch + k * 0.2, "blip", 0.35, 0.5)
+ev(t_closed, "clap", 0.6, -0.5)
+
+
+def proposal_card(c, t, x, y, title, n, need, a=1.0, ok=False, dead=0.0, who=()):
+    if a <= 0:
+        return
+    cc = OK if ok else mix(PAPER, CIPHER, dead)
+    rrect(c, x - 330, y - 110, 660, 220, 24, PANEL, a, line=cc, lw=3)
+    text(c, "proposal", x - 290, y - 58, 22, DIM, a, 600, align="left")
+    text(c, title, x - 290, y - 14, 32, cc, a, 700, "mono", "left")
+    for j in range(need):
+        filled = j < n
+        cx = x - 270 + j * 90
+        circle(c, cx, y + 58, 32, mix(PANEL, cc, 0.25) if filled else PANEL, a, line=cc, lw=4)
+        if filled and j < len(who):
+            avatar(c, who[j], cx, y + 58, 28, t, alpha=a, gray=(who[j] == "thief" and dead > 0.5))
+    status = "applied ✓" if ok else f"{n} / {need} approvals"
+    text(c, status, x + 290, y + 70, 30, OK if ok else (RED if dead > 0.5 else AMBER), a, 700, align="right")
+
+
+def sc_prod(c, t):
+    floor(c, t)
+    thief_on = t_stolen - 0.1 <= t < t_approves - 0.6
+    # Alice (or the thief holding her laptop)
+    if thief_on:
+        clay(c, "thief", "thief_base", ALICE_X, FLOOR + 10, 420, t, shadow="digital")
+        text(c, "alice's stolen laptop", ALICE_X, FLOOR + 50, 22, RED, prog(t, t_stolen, t_stolen + 0.3), 600)
+    else:
+        apose = "alice2_close" if t > t_closed - 0.4 else "alice2_type"
+        clay(c, "alice", apose, ALICE_X, FLOOR + 10, 440, t, shadow="digital", alpha=1 - 0.4 * prog(t, t_closed - 0.2, t_closed + 0.3))
+        if t > t_closed - 0.2:
+            text(c, "offline  z z", ALICE_X, 450, 26, DIM, prog(t, t_closed - 0.2, t_closed + 0.2), 600)
+    clay(c, "ci", "ci_base", 1700, FLOOR + 10, 400, t, shadow="digital")
+    bob_in = t >= t_approves - 0.6
+    if bob_in:
+        bk = out_back(prog(q(t), t_approves - 0.6, t_approves - 0.2))
+        clay(c, "bob", "bob2_approve" if t > t_approves - 0.1 and t < t_in + 1.5 else "bob2_base", 1280, FLOOR + 10, 420 * clamp(bk, 0, 1.1), t,
+             shadow="digital", alpha=clamp(bk * 2))
+    # the prod group
+    enter_ci = out_back(prog(t, t_in, t_in + 0.4)) if t >= t_in else 0
+    members = ["alice", "bob"] + (["ci"] if enter_ci > 0 else [])
+    group_slab(c, t, 560, 90, 800, "prod", AMBER, members, 1, badge="quorum 2", h=150, enter={"ci": enter_ci})
+    # the proposal(s)
+    if t >= t_proposal - 0.2 and not thief_on:
+        a = out_back(prog(t, t_proposal - 0.2, t_proposal + 0.2))
+        n = 2 if t >= t_approves else 1
+        okp = t >= t_in
+        proposal_card(c, t, 960, 420, "add ci-runner (agent)", n, 2, clamp(a), ok=okp, who=("alice", "bob"))
+        if not okp and t > t_waits:
+            pulse = 0.5 + 0.5 * math.sin(t * 6)
+            circle(c, 960 - 180, 478, 36 + 4 * pulse, None, 0.8, line=AMBER, lw=3)
+    if thief_on:
+        a = out_back(prog(t, wt("q03", "adds") - 0.1, wt("q03", "adds") + 0.25))
+        dead = prog(t, t_nothing, t_nothing + 0.4)
+        proposal_card(c, t, 960, 420, "add thief → prod", 1, 2, clamp(a), dead=dead, who=("thief",))
+        if dead > 0:
+            sk = out_back(prog(t, t_second - 0.05, t_second + 0.3))
+            if sk > 0:
+                circle(c, 960 - 180, 478, 40 * sk, None, clamp(sk), line=RED, lw=5)
+                text(c, "needs a second person", 960 - 180, 560, 26, RED, clamp(sk), 700)
+            text(c, "nothing happens", 960, 640, 40, RED, dead, 800)
+    if t >= t_sigs - 0.1 and t < t_fetch:
+        sa = out_back(prog(t, t_sigs - 0.1, t_sigs + 0.3))
+        for j, g in enumerate(["alice", "bob"]):
+            c.save()
+            c.translate(800 + j * 320, 680)
+            c.rotate(-8 + 16 * j)
+            c.scale(clamp(sa, 0, 1.2), clamp(sa, 0, 1.2))
+            circle(c, 0, 0, 62, mix(PANEL, GOLD, 0.3), 1, line=GOLD, lw=4)
+            text(c, g, 0, 0, 24, GOLD, 1, 800)
+            text(c, "ML-DSA", 0, 28, 16, GOLD, 1, 600, "mono")
+            c.restore()
+    if t >= t_fetch - 0.2:
+        # CI pulls prod boxes from anyone (Bob, the git remote) while Alice is offline
+        srcs = [(1280, 640), (960, 250)]
+        for i in range(8):
+            k = prog(t, t_fetch - 0.2 + i * 0.22, t_fetch + 0.6 + i * 0.22)
+            if 0 < k < 1:
+                sx, sy = srcs[i % 2]
+                kk = in_out(k)
+                sealed_box(c, lerp(sx, 1660, kk), lerp(sy, 640, kk) - math.sin(kk * math.pi) * 70, 42, AMBER, readable=smooth((kk - 0.7) / 0.3), t=t)
+        chip(c, 1500, 520, "wrapped for CI", AMBER, prog(t, t_fetch, t_fetch + 0.3), 22)
+
+
+# ═════════════════════════════════════════════════════════════════ dag (an aside)
+t_wait = wt("d01", "wait")
+t_twoad = wt("d01", "admins")
+t_moment = wt("d01", "moment")
+t_seen = wt("d02", "seen")
+t_tree = wt("d02", "tree")
+t_sorts = wt("d03", "sorts")
+t_same = wt("d03", "same")
+t_everywhere = wt("d03", "everywhere")
+t_removes = wt("d04", "removes")
+t_wins = wt("d04", "wins")
+ev(t_twoad, "cut", 0.4)
+ev(t_moment, "pop", 0.7, -0.5)
+ev(t_moment + 0.05, "pop", 0.7, 0.5)
+ev(t_seen, "tick", 0.5)
+ev(t_tree, "shimmer", 0.6)
+ev(t_sorts, "zip", 0.7)
+for k in range(4):
+    ev(t_everywhere + k * 0.1, "ding", 0.4, -0.6 + k * 0.4)
+ev(t_removes, "pop", 0.6)
+ev(t_wins, "strike", 0.8)
+OPS = {  # id: (label, author, x, y, parents)
+    "c": ("create prod", "alice", 300, 540, []),
+    "b": ("add bob", "alice", 560, 540, ["c"]),
+    "i": ("add ci", "bob", 820, 540, ["b"]),
+    "x": ("add carol", "alice", 1100, 400, ["i"]),
+    "y": ("rotate key", "bob", 1100, 680, ["i"]),
+}
+ORDER = ["c", "b", "i", "x", "y"]
+
+
+def op_chip(c, t, x, y, label, author, a, gray=False, strike=0.0, scale=1.0):
+    w = (text_w(label, 24, 600, "mono") + 96) * scale
+    cc = CIPHER if gray else (MAG if author == "alice" else GOLD if author == "bob" else RED)
+    rrect(c, x - w / 2, y - 34 * scale, w, 68 * scale, 34 * scale, mix(PANEL, cc, 0.16), a, line=cc, lw=3)
+    avatar(c, author, x - w / 2 + 34 * scale, y, 22 * scale, t, alpha=a, gray=gray)
+    text(c, label, x + 22 * scale, y + 8 * scale, 24 * scale, PAPER if not gray else DIM, a, 600, "mono")
+    if strike > 0:
+        line(c, x - w / 2 + 10, y, x - w / 2 + 10 + (w - 20) * strike, y, RED, 5, a)
+
+
+def sc_dag(c, t):
+    if t < t_twoad - 0.1:
+        host_on_set(c, t, "host_explain", x=960, feet=1030, height=880)
+        return
+    digital_bg(c, t)
+    flat = in_out(prog(t, t_sorts - 0.1, t_sorts + 0.9))
+    endp = prog(t, ls("d04") - 0.3, ls("d04"))
+    if endp < 1:
+        a = 1 - endp
+        # concurrent changes on two laptops
+        for side, (g, oid) in enumerate([("alice", "x"), ("bob", "y")]):
+            k = out_back(prog(t, t_twoad - 0.1 + side * 0.1, t_twoad + 0.25 + side * 0.1))
+            if k > 0 and t < t_seen - 0.4:
+                x = 560 + side * 800
+                icon_laptop(c, x, 520, 260 * k, PAPER, clamp(k) * a)
+                avatar(c, g, x, 340, 44 * k, t, alpha=clamp(k) * a)
+                mk = out_back(prog(t, t_moment + side * 0.05, t_moment + 0.3 + side * 0.05))
+                if mk > 0:
+                    op_chip(c, t, x, 700, OPS[oid][0], g, clamp(mk) * a)
+                if t > t_moment + 0.4:
+                    text(c, "4:02:17 pm", x, 790, 24, DIM, a, 600, "mono")
+        if t >= t_seen - 0.4:
+            # the family tree: arrows point to what each author had seen
+            tk = prog(t, t_seen - 0.4, t_tree + 0.4)
+            pos = {}
+            for i, oid in enumerate(ORDER):
+                lbl, au, x, y, par = OPS[oid]
+                fx, fy = 300 + i * 330, 540
+                pos[oid] = (lerp(x, fx, flat), lerp(y, fy, flat))
+            for i, oid in enumerate(ORDER):
+                lbl, au, x, y, par = OPS[oid]
+                ka = clamp(tk * len(ORDER) - i)
+                for p_ in par:
+                    (x0, y0), (x1, y1) = pos[p_], pos[oid]
+                    line(c, x0 + 95, y0, lerp(x0 + 95, x1 - 105, ka), lerp(y0, y1, ka), LINE, 4, a * (1 - 0.6 * flat))
+            for i, oid in enumerate(ORDER):
+                lbl, au, x, y, par = OPS[oid]
+                ka = clamp(tk * len(ORDER) - i + 0.5)
+                op_chip(c, t, pos[oid][0], pos[oid][1], lbl, au, ka * a, scale=0.9)
+                if flat > 0.5:
+                    text(c, str(i + 1), pos[oid][0], pos[oid][1] - 60, 26, DIM, a * prog(flat, 0.5, 1), 700)
+            if t < t_sorts:
+                text(c, "each change points at what its author had seen", 960, 220, 30, DIM, prog(t, t_seen, t_seen + 0.3) * a, 600)
+            else:
+                text(c, "one order: parents first, ties broken the same way everywhere", 960, 220, 30, DIM, prog(t, t_sorts + 0.5, t_sorts + 0.8) * a, 600)
+            # four laptops agree
+            if t > t_same - 0.2:
+                for j, g in enumerate(["alice", "bob", "ci", "robot"]):
+                    k = out_back(prog(t, t_same - 0.2 + j * 0.1, t_same + 0.15 + j * 0.1))
+                    x = 360 + j * 400
+                    icon_laptop(c, x, 830, 150 * clamp(k), PAPER, clamp(k) * a)
+                    avatar(c, g, x, 800, 26 * clamp(k), t, alpha=clamp(k) * a)
+                    if t > t_everywhere + j * 0.1:
+                        icon_check(c, x + 90, 770, 42, OK, a * prog(t, t_everywhere + j * 0.1, t_everywhere + 0.2 + j * 0.1))
+                caption(c, "same changes in, same team out", t, t_same, le("d03") + 0.2, y=H - 30, size=32, accent=True)
+        return
+    # remove wins
+    k = out_cubic(prog(t, ls("d04") - 0.2, ls("d04") + 0.2))
+    op_chip(c, t, 960, 300, "add bob", "alice", k)
+    rk = out_back(prog(t, t_removes - 0.1, t_removes + 0.25))
+    mk = out_back(prog(t, t_removes + 0.1, t_removes + 0.45))
+    line(c, 960, 334, 600, 470, LINE, 4, clamp(rk))
+    line(c, 960, 334, 1320, 470, LINE, 4, clamp(mk))
+    op_chip(c, t, 600, 500, "remove mallory", "alice", clamp(rk))
+    wk = prog(t, t_wins - 0.1, t_wins + 0.4)
+    op_chip(c, t, 1320, 500, "add mallory's friend", "thief", clamp(mk), gray=wk > 0.5, strike=wk)
+    if wk > 0:
+        text(c, "void", 1320, 600, 34, RED, wk, 800)
+        text(c, "concurrent with her own removal → it never counts", 960, 760, 30, DIM, wk, 600)
+    caption(c, "the removal wins", t, t_wins - 0.1, le("d04") + 0.5, y=H - 70, size=40, accent=True)
+
+
+# ═════════════════════════════════════════════════════════════════ agent (Fri)
+t_tests = wt("a01", "tests")
+t_cap = wt("a02", "capability")
+t_notsec = wt("a02", "secret")
 t_use = wt("l24", "use")
 t_placeholder = wt("l24", "placeholder")
 t_b64 = wt("l24", "base64")
 t_tricked = wt("l24", "tricked")
 t_runout = wt("l25", "runs")
-ev(ls("l23"), "whoosh", 0.4)
+t_tier = wt("a03", "tier")
+t_vote = wt("a03", "vote")
+ev(t_tests, "type", 0.5, 0.4)
 ev(t_cap, "card", 0.9, -0.3)
 ev(t_notsec, "lock", 0.5, 0.5)
 ev(t_use, "type", 0.6, 0.4)
@@ -825,12 +1562,13 @@ ev(t_placeholder - 0.3, "scrub", 0.8, 0.4)
 ev(t_tricked, "type", 0.6, 0.4)
 ev(t_b64, "scrub", 0.8, 0.4)
 ev(t_runout + 0.2, "expire", 0.9, -0.3)
-
+for k in range(4):
+    ev(t_tier - 0.3 + k * 0.1, "land", 0.5, -0.3 + k * 0.2)
+ev(t_vote, "buzz_soft", 0.7, 0.3)
 RAW_DB = "postgres://app:hunter2@db/app"
 
 
 def scrubbed_line(c, t, x, y, prefix, raw, tag, t0, size=26):
-    """Raw value appears, then is replaced in place by the placeholder (what the model's context sees)."""
     w = text(c, prefix, x, y, size, PAPER, 1, 500, "mono", "left")
     k = prog(t, t0, t0 + 0.45)
     if k < 1:
@@ -844,13 +1582,36 @@ def scrubbed_line(c, t, x, y, prefix, raw, tag, t0, size=26):
 
 
 def sc_agent(c, t):
-    digital_bg(c, t)
-    c.drawRect(skia.Rect.MakeXYWH(0, FLOOR, W, H - FLOOR), fill(INK2, 0.9))
-    line(c, 0, FLOOR, W, FLOOR, LINE, 3)
+    floor(c, t)
+    if t >= t_tier - 0.4:
+        # the tier ladder
+        a = out_cubic(prog(t, t_tier - 0.4, t_tier))
+        clay(c, "robot", "robot_puzzled" if t > t_vote else "robot_base", 300, FLOOR + 10, 400, t, shadow="digital")
+        tiers = [("owner", "alice", PAPER), ("admin", "bob", GOLD), ("member", None, BLUE), ("agent", "robot", DIM)]
+        for i, (nm, g, cc) in enumerate(tiers):
+            k = out_back(prog(t, t_tier - 0.3 + i * 0.1, t_tier + 0.1 + i * 0.1))
+            y = 200 + i * 160
+            w = 900 - i * 90
+            x = 960 - w / 2 + 120
+            rrect(c, x, y - 60, w, 120, 22, mix(PANEL, cc, 0.12), clamp(k) * a, line=cc, lw=3)
+            text(c, nm, x + 40, y + 12, 36, cc, clamp(k) * a, 700, align="left")
+            if g:
+                avatar(c, g, x + w - 200, y, 40, t, alpha=clamp(k) * a, ring=cc)
+            vote = nm != "agent"
+            vx = x + w - 80
+            rrect(c, vx - 34, y - 26, 68, 52, 10, None, clamp(k) * a, line=cc, lw=3)
+            text(c, "vote", vx, y + 8, 18, cc, clamp(k) * a, 700)
+            if not vote:
+                icon_cross(c, vx, y, 90, RED, clamp(k) * a, prog(t, t_vote - 0.05, t_vote + 0.25))
+        return
     expired = t >= t_runout + 0.2
-    rpose = "robot_puzzled" if (t_b64 - 0.3 <= t < t_b64 + 1.2) or expired else "robot_work"
+    rpose = "robot_puzzled" if (t_b64 - 0.3 <= t < t_b64 + 1.2) or expired else ("robot_work" if t > ls("a01") + 0.5 else "robot_base")
     clay(c, "robot", rpose, 380, FLOOR + 10, 420, t, shadow="digital")
-    # capability card
+    if t < t_cap - 0.2:
+        ka = out_cubic(prog(t, ls("a01"), ls("a01") + 0.3))
+        rrect(c, 760, 300, 900, 200, 24, PANEL, ka, line=LINE, lw=3)
+        text(c, "task:  run the integration tests", 800, 380, 32, PAPER, ka, 600, "mono", "left")
+        text(c, "needs:  DATABASE_URL", 800, 440, 30, MAG, ka * prog(t, t_tests, t_tests + 0.3), 600, "mono", "left")
     cp = out_back(prog(t, t_cap - 0.2, t_cap + 0.3))
     if cp > 0:
         fall = in_cubic(prog(t, t_runout + 0.2, t_runout + 1.0))
@@ -860,12 +1621,11 @@ def sc_agent(c, t):
         c.rotate(fall * 25)
         c.scale(clamp(cp), clamp(cp))
         cc = mix(GOLD, CIPHER, prog(t, t_runout + 0.2, t_runout + 0.4))
-        rrect(c, -190, -120, 380, 240, 22, mix(PANEL, cc, 0.18), 1 - prog(fall, 0.6, 1), line=cc, lw=3)
         a_ = 1 - prog(fall, 0.6, 1)
-        text(c, "capability", -160, -70, 24, cc, a_, 700, align="left")
+        rrect(c, -190, -120, 380, 240, 22, mix(PANEL, cc, 0.18), a_, line=cc, lw=3)
+        text(c, "grant g-b8b4", -160, -70, 24, cc, a_, 700, align="left")
         text(c, "use: DATABASE_URL", -160, -22, 24, PAPER, a_, 600, "mono", "left")
         text(c, "see: never", -160, 16, 24, PAPER, a_, 600, "mono", "left")
-        # timer ring
         rem = 1 - prog(t, t_cap + 0.3, t_runout + 0.2)
         pth = skia.Path()
         pth.addArc(skia.Rect.MakeXYWH(90, -10, 70, 70), -90, 360 * rem)
@@ -874,14 +1634,12 @@ def sc_agent(c, t):
         c.restore()
         if expired:
             text(c, "grant expired", 600, 300, 34, RED, prog(t, t_runout + 0.4, t_runout + 0.7), 700)
-    # the actual secret stays behind glass
     sa = out_cubic(prog(t, t_notsec - 0.2, t_notsec + 0.2)) * (1 - prog(t, t_use - 0.2, t_use + 0.2))
     if sa > 0:
         rrect(c, 1100, 380, 560, 220, 30, PANEL, sa, line=LINE, lw=3)
         token(c, 1380, 490, "DATABASE_URL", MAG, sa, scale=0.8)
         icon_lock(c, 1600, 420, 50, PAPER, sa)
         text(c, "the secret itself stays with tint", 1380, 650, 26, DIM, sa, 500)
-    # terminal: what the agent (and the model's context) sees
     if t >= t_use - 0.2:
         x, y, w, h = 860, 110, 980, 600
         panel(c, x, y, w, h, "agent's terminal (scrubbed)", out_cubic(prog(t, t_use - 0.2, t_use + 0.1)))
@@ -891,144 +1649,181 @@ def sc_agent(c, t):
         if t > t_placeholder + 0.4:
             text(c, "tests: 14 passed", x + 40, y + 220, 26, OK, 1, 500, "mono", "left")
         if t > t_tricked:
-            text(c, "$ " + typed("printf $STRIPE_TEST_KEY | base64", t, t_tricked, 34), x + 40, y + 300, 26, PAPER, 1, 500, "mono", "left")
+            text(c, "$ " + typed("printf $DATABASE_URL | base64", t, t_tricked, 34), x + 40, y + 300, 26, PAPER, 1, 500, "mono", "left")
         if t > t_b64 - 0.5:
-            scrubbed_line(c, t, x + 40, y + 360, "", "c2tfdGVzdF81MUh4UTJ0ZXN0T25seQ==", "‹STRIPE_TEST_KEY:base64›", t_b64 - 0.1)
+            scrubbed_line(c, t, x + 40, y + 360, "", "cG9zdGdyZXM6Ly9hcHA6aHVudGVyMkBkYi9hcHA=", "‹DATABASE_URL:base64›", t_b64 - 0.1)
         if t > ls("l25"):
             ex = prog(t, t_runout + 0.2, t_runout + 0.4)
             if ex > 0:
                 text(c, "$ tint run --grant g-b8b4 -- pnpm test", x + 40, y + 440, 26, PAPER, 1, 500, "mono", "left")
                 text(c, "✗ grant g-b8b4 expired", x + 40, y + 500, 26, RED, ex, 600, "mono", "left")
-    caption(c, "a capability, not a secret", t, t_cap, le("l23") + 0.3, y=H - 50, size=36, accent=True)
+    caption(c, "a capability, not a secret", t, t_cap, le("a02") + 0.3, y=H - 50, size=36, accent=True)
 
 
-# ═════════════════════════════════════════════════════════════════ S8 ship + offboarding
-SHIP = {"alice": (420, 640), "bob": (960, 400), "ci": (1500, 640)}
-t_close = wt("l26", "close")
-t_pulls = wt("l26", "pulls")
-t_himself = wt("l26", "himself")
-t_leaves = wt("l27", "leaves")
-t_rekey = wt("l27", "re-keys")
-t_honest = wt("l27", "But")
+# ═════════════════════════════════════════════════════════════════ offboard (three months later)
+t_moves = wt("o01", "moves")
+t_rm_dev = wt("o01", "dev")
+t_rm_prod = wt("o01", "prod")
+t_any = wt("o02", "any")
+t_syncs = wt("o02", "syncs")
+t_holds = wt("o02", "holds")
+t_fresh = wt("o02", "fresh")
+t_remain = wt("o02", "remain")
+t_still = wt("o03", "sync")
+t_gray = wt("o03", "gray")
+t_honest = wt("o04", "but")
 t_l28 = ls("l28")
 t_rotate = wt("l28", "rotate")
 t_nag = wt("l28", "nagging")
-ev(ls("l26"), "whoosh", 0.4)
-ev(t_close, "clap", 0.7, -0.5)
-for k in range(8):
-    ev(t_pulls + k * 0.25, "blip", 0.35, 0.3)
-ev(t_leaves, "steps", 0.5, 0.2)
-ev(t_rekey, "rekey", 0.9)
+ev(t_moves, "steps", 0.6, 0.4)
+ev(t_rm_dev, "pop", 0.6, -0.2)
+ev(t_rm_prod, "pop", 0.6, -0.2)
+ev(t_syncs, "blip", 0.6, -0.4)
+ev(t_holds, "alarm", 0.6, 0)
+ev(t_fresh, "rekey", 0.9)
+for k in range(3):
+    ev(t_remain + k * 0.15, "key", 0.4, -0.4 + k * 0.4)
+for k in range(4):
+    ev(t_still + k * 0.25, "blip", 0.35, 0.6)
+ev(t_gray, "thud", 0.6, 0.6)
 ev(t_honest, "cut", 0.3)
 ev(t_l28, "whoosh", 0.4)
 ev(wt("l28", "exactly"), "pop", 0.6)
 ev(t_nag, "bell", 0.8, 0.4)
 ev(t_rotate, "ding", 0.8, -0.2)
+MESH2 = {"alice": (380, 640), "ci": (960, 760), "bob": (1560, 640)}
 
 
-def sc_ship(c, t):
-    if t_honest <= t < t_l28:
+def rotation_list(c, t):
+    x, y, w, h = 460, 220, 1000, 520
+    a = out_cubic(prog(t, t_l28, t_l28 + 0.3))
+    panel(c, x, y, w, h, None, a)
+    avatar(c, "bob", x + 80, y + 80, 44, t, alpha=a, gray=True)
+    text(c, "Bob could read these, and they're still live:", x + 150, y + 92, 32, PAPER, a, 600, align="left")
+    rows = [("STRIPE_KEY", "sk_live_51Hx…", "sk_live_9QaZ…"), ("DATABASE_URL", "postgres://…", None), ("OPENAI_API_KEY", "sk-proj-…", None)]
+    for i, (k_, old, new) in enumerate(rows):
+        yy = y + 200 + i * 105
+        hl = prog(t, t_l28 + 0.35 + i * 0.2, t_l28 + 0.65 + i * 0.2)
+        rot = prog(t, t_rotate, t_rotate + 0.35) if new else 0
+        rrect(c, x + 50, yy - 52, w - 100, 84, 16, mix(PANEL, mix(AMBER, OK, rot), 0.12), a * hl, line=mix(AMBER, OK, rot), lw=2.5)
+        text(c, k_, x + 90, yy + 4, 28, PAPER, a * hl, 700, "mono", "left")
+        text(c, new if rot > 0.5 else old, x + 450, yy + 4, 26, DIM, a * hl, 500, "mono", "left")
+        if rot > 0.5:
+            icon_check(c, x + w - 210, yy - 6, 40, OK, a)
+            text(c, "rotated", x + w - 90, yy + 4, 28, OK, a, 700, align="right")
+        else:
+            nag = math.sin((t - t_nag) * 30) * 8 * (1 - prog(t, t_nag, t_nag + 0.6)) if t > t_nag else 0
+            c.save()
+            c.translate(x + w - 220, yy - 8)
+            c.rotate(nag)
+            icon_warn(c, 0, 0, 44, AMBER, a * hl)
+            c.restore()
+            text(c, "rotate", x + w - 90, yy + 4, 28, AMBER, a * hl, 700, align="right")
+
+
+def sc_offboard(c, t):
+    if t_honest - 0.1 <= t < t_l28:
         host_on_set(c, t, "host_shrug", x=960, feet=1030, height=880)
         return
-    digital_bg(c, t)
     if t >= t_l28:
-        # the rotation list
-        x, y, w, h = 460, 220, 1000, 520
-        a = out_cubic(prog(t, t_l28, t_l28 + 0.3))
-        panel(c, x, y, w, h, None, a)
-        avatar(c, "bob", x + 80, y + 80, 44, t, alpha=a, gray=True)
-        text(c, "Bob could read these, and they're still live:", x + 150, y + 92, 32, PAPER, a, 600, align="left")
-        rows = [("STRIPE_KEY", "sk_live_51Hx…", "sk_live_9QaZ…"), ("DATABASE_URL", "postgres://…", None)]
-        for i, (k_, old, new) in enumerate(rows):
-            yy = y + 220 + i * 120
-            hl = prog(t, t_l28 + 0.35 + i * 0.2, t_l28 + 0.65 + i * 0.2)
-            rot = prog(t, t_rotate, t_rotate + 0.35) if new else 0
-            rrect(c, x + 50, yy - 56, w - 100, 92, 16, mix(PANEL, mix(AMBER, OK, rot), 0.12), a * hl, line=mix(AMBER, OK, rot), lw=2.5)
-            text(c, k_, x + 90, yy + 4, 30, PAPER, a * hl, 700, "mono", "left")
-            text(c, new if rot > 0.5 else old, x + 450, yy + 4, 28, DIM, a * hl, 500, "mono", "left")
-            if rot > 0.5:
-                icon_check(c, x + w - 210, yy - 6, 40, OK, a)
-                text(c, "rotated", x + w - 90, yy + 4, 28, OK, a, 700, align="right")
-            else:
-                nag = math.sin((t - t_nag) * 30) * 8 * (1 - prog(t, t_nag, t_nag + 0.6)) if t > t_nag else 0
-                c.save()
-                c.translate(x + w - 220, yy - 8)
-                c.rotate(nag)
-                icon_warn(c, 0, 0, 44, AMBER, a * hl)
-                c.restore()
-                text(c, "rotate", x + w - 90, yy + 4, 28, AMBER, a * hl, 700, align="right")
+        digital_bg(c, t)
+        rotation_list(c, t)
         return
-    mesh(c, t, SHIP, 1.0)
-    dim_a = smooth(prog(t, t_close + 0.2, t_close + 0.7))
-    node_names = ["alice", "bob", "ci"]
-    left = prog(q(t), t_leaves, t_leaves + 1.4)
-    for g in node_names:
-        x, y = SHIP[g]
-        if g == "alice":
-            pose = "alice2_close" if t >= t_close else "alice2_base"
-            node(c, t, g, x, y, h=230, pose=pose, dim=dim_a)
-            if dim_a > 0:
-                text(c, "offline  z z", x, y - 270, 26, DIM, dim_a, 600)
-        elif g == "bob":
-            if t >= t_leaves:
-                c.drawOval(skia.Rect.MakeXYWH(x - 120, y - 26, 240, 52), fill(PANEL, 1 - left))
-                clay(c, "bob", "bob2_leave", lerp(x, x + 900, in_cubic(left)), y - abs(math.sin(q(t) * math.pi * 4)) * 8 * (left > 0), 230, t,
-                     shadow=None, alpha=1 - prog(left, 0.8, 1))
-            else:
-                node(c, t, g, x, y, h=230)
+    floor(c, t)
+    if t < ls("o02") - 0.1:
+        # Bob packs up; Alice removes him from both groups
+        left = prog(q(t), t_moves, t_moves + 2.2)
+        clay(c, "bob", "bob2_leave", lerp(BOB_X, W + 300, in_cubic(left)), FLOOR + 10 - abs(math.sin(q(t) * math.pi * 4)) * 8 * (left > 0), 470, t,
+             shadow="digital")
+        clay(c, "alice", "alice2_type", ALICE_X, FLOOR + 10, 440, t, shadow="digital")
+        term(c, t, 560, 90, 760, [(t_rm_dev - 0.3, "tint group remove dev bob", "cmd", None), (t_rm_prod - 0.3, "tint group remove prod bob", "cmd", None)],
+             size=24, gap=46, h=210)
+        gd = prog(t, t_rm_dev + 0.3, t_rm_dev + 0.7)
+        gp = prog(t, t_rm_prod + 0.3, t_rm_prod + 0.7)
+        group_slab(c, t, 560, 360, 760, "dev", MAG, ["alice", "bob"], 1, h=130, gone={"bob": gd})
+        group_slab(c, t, 560, 530, 760, "prod", AMBER, ["alice", "bob", "ci"], 1, h=130, gone={"bob": gp})
+        return
+    # self-healing: some teammate's laptop notices, rekeys for who remains
+    mesh(c, t, MESH2, 0.8)
+    for g, (x, y) in MESH2.items():
+        if g == "bob":
+            node(c, t, g, x, y, h=200, pose="bob2_base", gray=True, label=False, dim=0.6)
+            text(c, "Bob (removed)", x, y + 64, 26, DIM, 1, 600)
         else:
-            node(c, t, g, x, y, h=230)
-    # prod boxes flow Bob → CI; gray while with Bob, amber at CI
-    if t_pulls - 0.2 <= t < t_leaves:
-        bx, by = SHIP["bob"]
-        cx, cy = SHIP["ci"]
-        for i in range(10):
-            ts = t_pulls - 0.2 + i * 0.25
-            k = (t - ts) / 0.9
-            if 0 <= k < 1:
-                kk = in_out(k)
-                rd = smooth((kk - 0.8) / 0.2)
-                sealed_box(c, lerp(bx, cx, kk), lerp(by - 40, cy - 40, kk) - math.sin(kk * math.pi) * 50, 40, AMBER, readable=rd, t=t)
-        text(c, "prod keys, via Bob", (bx + cx) / 2 + 60, (by + cy) / 2 - 90, 24, AMBER, prog(t, t_pulls, t_pulls + 0.3), 600)
-        if t > t_himself - 0.4:
-            sealed_box(c, bx - 160, by - 140, 60, AMBER, readable=0.0, t=t, a=prog(t, t_himself - 0.4, t_himself))
-            text(c, "Bob can't open these", bx - 160, by - 70, 22, DIM, prog(t, t_himself - 0.4, t_himself), 500)
-    # dev group re-keys
-    if t >= t_leaves:
-        ep = prog(t, t_rekey, t_rekey + 0.4)
-        x, y = 960, 820
-        w = 420
+            node(c, t, g, x, y, h=200, pose="alice2_base" if g == "alice" else None)
+    sk = prog(t, t_syncs - 0.1, t_syncs + 0.5)
+    if 0 < sk < 1:
+        x, y = MESH2["ci"]
+        circle(c, x, y - 90, 60 + 160 * sk, None, 1 - sk, line=OK, lw=5)
+    hk = out_back(prog(t, t_holds - 0.1, t_holds + 0.25)) * (1 - prog(t, t_fresh, t_fresh + 0.3))
+    if hk > 0:
+        chip(c, 960, 220, "⚠  bob still holds  dev · epoch 7", RED, clamp(hk), 26)
+    fk = prog(t, t_fresh, t_fresh + 0.4)
+    if fk > 0:
+        x, y = 960, 220
+        w = 520
         rrect(c, x - w / 2, y - 50, w, 100, 50, mix(PANEL, MAG, 0.18), 1, line=MAG, lw=3)
         icon_lock(c, x - w / 2 + 58, y + 2, 44, MAG, 1)
-        sy = 1 - abs(ep * 2 - 1)
-        label = "dev · epoch 2" if ep >= 0.5 else "dev · epoch 1"
+        sy = 1 - abs(fk * 2 - 1)
+        label = "dev · epoch 8" if fk >= 0.5 else "dev · epoch 7"
         c.save()
         c.translate(x + 30, y)
         c.scale(1, max(0.05, 1 - sy))
         text(c, label, 0, 13, 36, PAPER, 1, 700)
         c.restore()
-        if ep >= 1:
-            text(c, "new key, wrapped only to who remains", x, y + 90, 24, DIM, prog(t, t_rekey + 0.4, t_rekey + 0.7), 500)
+        for j, g in enumerate(["alice", "ci"]):
+            k = prog(t, t_remain + j * 0.15, t_remain + 0.7 + j * 0.15)
+            if 0 < k < 1:
+                gx, gy = MESH2[g]
+                icon_key(c, lerp(x, gx, in_out(k)), lerp(y + 60, gy - 140, in_out(k)), 46, GOLD, 1)
+        if t > t_remain + 0.6:
+            text(c, "new key, wrapped only to who remains", x, y + 90, 24, DIM, prog(t, t_remain + 0.6, t_remain + 0.9), 500)
+    if t >= ls("o03") - 0.1:
+        bx, by = MESH2["bob"]
+        for i in range(6):
+            k = prog(t, t_still + i * 0.22, t_still + 0.8 + i * 0.22)
+            if 0 < k < 1:
+                kk = in_out(k)
+                sealed_box(c, lerp(960, bx, kk), lerp(640, by - 60, kk) - math.sin(kk * math.pi) * 80, 40, MAG, readable=0.0, t=t)
+        for i in range(min(6, int(max(0, t - t_still) / 0.22))):
+            sealed_box(c, bx + 160 + (i % 3) * 46, by - 170 + (i // 3) * 46, 40, MAG, readable=0.0, t=t)
+        gk = prog(t, t_gray - 0.1, t_gray + 0.3)
+        if gk > 0:
+            text(c, "new boxes stay gray", bx + 130, by - 220, 26, DIM, gk, 700, align="right")
 
 
-# ═════════════════════════════════════════════════════════════════ S9 close
+# ═════════════════════════════════════════════════════════════════ close
 t_vault = wt("l29", "vault")
 t_server2 = wt("l29", "server")
 t_jj = wt("l29", "jj")
+t_c01 = ls("c01")
+t_proto = wt("c01", "prototype")
+t_yet = wt("c01", "yet")
+t_open = wt("c02", "open")
+t_forked = wt("c02", "forked")
+t_apart = wt("c02", "apart")
+t_needs = wt("c02", "needs")
 t_l30 = ls("l30")
 t_l31 = ls("l31")
+CHORD = MARKS["chord68"]
+END = CHORD + 3.6
 ev(t_vault, "pop", 0.6, -0.4)
 ev(t_vault + 0.25, "strike", 0.6, -0.4)
 ev(t_server2, "pop", 0.6, 0.4)
 ev(t_server2 + 0.25, "strike", 0.6, 0.4)
 ev(t_jj, "type", 0.7)
+ev(t_c01, "cut", 0.4)
+ev(t_proto, "stamp", 0.9)
+ev(t_forked, "zip", 0.6)
+for k in range(4):
+    ev(t_apart + 0.2 + k * 0.12, "pop", 0.45, -0.6 + k * 0.4)
 ev(t_l30, "cut", 0.4)
 ev(t_l31, "shimmer", 0.6)
 ev(CHORD, "reveal", 0.7)
 
 
 def sc_close(c, t):
-    if t < t_l30:
+    if t < t_c01 - 0.1:
         digital_bg(c, t)
         for i, (ti, ic, lbl) in enumerate([(t_vault, icon_vault, "no vault"), (t_server2, icon_server, "no server")]):
             a = out_back(prog(t, ti - 0.1, ti + 0.25))
@@ -1046,11 +1841,50 @@ def sc_close(c, t):
                 text(c, "✓ secrets injected · 0 written to disk", x + 40, y + 180, 28, OK, prog(t, t_jj + 1.1, t_jj + 1.4), 500, "mono", "left")
                 text(c, "jj never snapshots secret paths", x + 40, y + 236, 24, DIM, prog(t, t_jj + 1.4, t_jj + 1.7), 500, "mono", "left")
         return
+    if t < t_l30 - 0.1:
+        digital_bg(c, t)
+        # the repo card, stamped; then it forks
+        fk = in_out(prog(t, t_forked - 0.1, t_forked + 0.8))
+        rx = lerp(960, 420, fk)
+        rrect(c, rx - 260, 300, 520, 220, 26, PANEL, 1, line=LINE, lw=3)
+        text(c, "iSparsh/tint", rx, 380, 40, PAPER, 1, 700, "mono")
+        text(c, "open source · Rust", rx, 430, 24, DIM, 1, 500)
+        text(c, "github.com/iSparsh/tint", rx, 475, 22, BLUE, prog(t, t_open, t_open + 0.3), 600, "mono")
+        sp = prog(t, t_proto - 0.12, t_proto)
+        if sp > 0:
+            sc = lerp(2.4, 1.0, in_cubic(sp)) * (1 - 0.25 * fk)
+            c.save()
+            c.translate(rx, lerp(600, 590, fk))
+            c.rotate(-5)
+            c.scale(sc, sc)
+            a2 = clamp(sp * 2)
+            w = text_w("RESEARCH PROTOTYPE", 56, 800) + 60
+            rrect(c, -w / 2, -52, w, 92, 16, AMBER, 0.16 * a2, line=AMBER, lw=7, lalpha=a2)
+            text(c, "RESEARCH PROTOTYPE", 0, 20, 56, AMBER, a2, 800)
+            c.restore()
+        if t > t_yet - 0.2 and fk < 0.5:
+            text(c, "not for production secrets (yet)", 960, 730, 34, PAPER, prog(t, t_yet - 0.2, t_yet + 0.1) * (1 - fk * 2), 600)
+        if fk > 0:
+            labels = ["+ your KMS", "+ your policy engine", "+ your audit pipeline", "+ whatever you need"]
+            for i, lbl in enumerate(labels):
+                k = out_back(prog(t, t_apart + 0.2 + i * 0.12, t_apart + 0.5 + i * 0.12))
+                y = 230 + i * 150
+                pth = skia.Path()
+                pth.moveTo(rx + 260, 410)
+                pth.cubicTo(rx + 420, 410, 900, y, 1040, y)
+                pp = stroke(BLUE, 5, fk)
+                pp.setPathEffect(skia.DashPathEffect.Make([2000 * fk, 4000], 0))
+                c.drawPath(pth, pp)
+                if k > 0:
+                    rrect(c, 1040, y - 46, 640, 92, 20, mix(PANEL, BLUE, 0.14), clamp(k), line=BLUE, lw=3)
+                    text(c, "your-team/tint", 1080, y - 6, 26, PAPER, clamp(k), 700, "mono", "left")
+                    text(c, lbl, 1080, y + 28, 22, BLUE, clamp(k), 600, align="left")
+        caption(c, "fork it · build the version your team needs", t, t_needs - 0.6, le("c02") + 0.3, y=H - 70, size=36, accent=True)
+        return
     if t < CHORD:
         if t < t_l31:
             host_on_set(c, t, "host_explain", x=900, feet=1030, height=860)
             return
-        # the opening image returns: the same .env, now each line carries its own readers
         hx, feet, hh = 620, 1015, 820
         host_on_set(c, t, "host_hold", x=hx, feet=feet, height=hh)
         cx, cy, cw, ch = host_card_rect(hx, feet, hh)
@@ -1060,7 +1894,7 @@ def sc_close(c, t):
         px, py, pw, ph = 980, 240, 800, 440
         a = out_cubic(prog(t, t_l31, t_l31 + 0.35))
         panel(c, px, py, pw, ph, ".env", a)
-        readers = [["alice", "bob"], ["alice", "ci"], ["alice", "bob"]]
+        readers = [["alice", "bob"], ["alice", "ci"], ["alice", "robot"]]
         layer_c = [MAG, AMBER, MAG]
         for i, (k_, v_, _) in enumerate(ENV_LINES):
             yy = py + 130 + i * 100
@@ -1070,7 +1904,6 @@ def sc_close(c, t):
             for j, g in enumerate(readers[i]):
                 avatar(c, g, px + pw - 80 - j * 62, yy - 12, 26 * sh, t, ring=layer_c[i], alpha=sh * a, seed=j)
         return
-    # end card
     digital_bg(c, t)
     tp = t - CHORD
     word = "tint"
@@ -1081,30 +1914,49 @@ def sc_close(c, t):
     for i, ch in enumerate(word):
         a = clamp(prog(tp, i * 0.05, 0.15 + i * 0.05) * 1.5)
         r = smooth(prog(tp, 0.1 + i * 0.07, 0.4 + i * 0.07))
-        text(c, ch, x, 520, size, mix(CIPHER, cols_[i], r), a, 800, align="left")
+        text(c, ch, x, 500, size, mix(CIPHER, cols_[i], r), a, 800, align="left")
         x += text_w(ch, size, 800)
-    text(c, "secrets that know who they belong to", W / 2, 640, 40, PAPER, prog(tp, 0.5, 0.9), 500)
-    text(c, "a playground built on iroh · jj · X-Wing", W / 2, 720, 28, DIM, prog(tp, 0.8, 1.2), 500)
+    text(c, "secrets that know who they belong to", W / 2, 620, 40, PAPER, prog(tp, 0.5, 0.9), 500)
+    text(c, "github.com/iSparsh/tint", W / 2, 700, 30, BLUE, prog(tp, 0.8, 1.2), 600, "mono")
+    text(c, "a research prototype · iroh · jj · CNSA 2.0 via AWS-LC", W / 2, 760, 24, DIM, prog(tp, 1.0, 1.4), 500)
 
 
 # ═════════════════════════════════════════════════════════════════ edit
+def after(lid, pad=0.12):
+    return le(lid) + pad
+
+
 SCENES = [
     ("open", 0.0, sc_open),
     ("places", ls("l05") - 0.25, sc_places),
     ("flip", ls("l08") - 0.2, sc_flip),
     ("layers", ls("l10") - 0.3, sc_layers),
     ("share", ls("l13") - 0.3, sc_share),
-    ("pq", ls("l17") - 0.3, sc_pq),
-    ("onboard", ls("l19") - 0.35, sc_onboard),
-    ("agent", ls("l23") - 0.3, sc_agent),
-    ("ship", ls("l26") - 0.3, sc_ship),
+    ("pq", ls("p17") - 0.3, sc_pq),
+    ("recap", ls("r01") - 0.3, sc_recap),
+    ("team", after("r02"), sc_team),
+    ("setup", ls("s01") - 0.3, sc_setup),
+    ("join", after("s04"), sc_join),
+    ("work", ls("l21") - 0.3, sc_work),
+    ("mailbox", after("l22"), sc_mailbox),
+    ("prod", after("m04"), sc_prod),
+    ("dag", ls("d01") - 0.3, sc_dag),
+    ("agent", after("d04"), sc_agent),
+    ("offboard", after("a03"), sc_offboard),
     ("close", ls("l29") - 0.3, sc_close),
 ]
-# digital→digital boundaries get a tint sweep (a band of layer color carries the eye); others are cuts
-SWEEP = {"layers": BLUE, "share": MAG, "pq": GOLD, "onboard": MAG, "agent": BLUE, "ship": AMBER, "close": BLUE, "places": MAG}
+FIRST = {"team": "w01", "join": "j01", "mailbox": "m01", "prod": "q01", "agent": "a01", "offboard": "o01"}
+CARDS = {"team": ("ONE WEEK", "Meet the team", PAPER), "join": ("TUESDAY", "Bob joins", MAG), "mailbox": ("WEDNESDAY", "Nobody's online", BLUE),
+         "prod": ("THURSDAY", "Production", AMBER), "agent": ("FRIDAY", "The agent", BLUE), "offboard": ("THREE MONTHS LATER", "Bob moves on", RED)}
+DAYS = {"setup": 0, "join": 1, "work": 1, "mailbox": 2, "prod": 3, "agent": 4}
+SWEEP = {"layers": BLUE, "share": MAG, "pq": GOLD, "places": MAG, "setup": MAG, "work": MAG, "close": BLUE}
 SWEEP_DUR = 0.42
 for name, t0, _ in SCENES[1:]:
-    ev(t0, "sweep" if name in SWEEP else "cut", 0.5)
+    if name in CARDS:
+        ev(t0, "reveal", 0.6)
+        ev(ls(FIRST[name]) - 0.35, "sweep", 0.45)
+    else:
+        ev(t0, "sweep" if name in SWEEP else "cut", 0.5)
 
 
 def scene_at(t):
@@ -1115,13 +1967,43 @@ def scene_at(t):
     return cur
 
 
+def day_strip(c, t, day, a):
+    for i, d in enumerate("MTWTF"):
+        on = i == day
+        x = 70 + i * 46
+        rrect(c, x - 18, 40, 36, 40, 9, PAPER if on else PANEL, a * (1 if on else 0.75), line=LINE if not on else None, lw=2)
+        text(c, d, x, 68, 20, INK if on else DIM, a, 800)
+    text(c, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"][day], 70 + 5 * 46 + 6, 68, 22, PAPER, a, 600, align="left")
+
+
+def card(c, t, t0, t1, kicker, title, color):
+    """Chapter card: kicker + title; letters go from ciphertext gray to color; wipes up into the scene."""
+    out = in_out(prog(t, t1 - 0.32, t1))
+    c.save()
+    c.clipRect(skia.Rect.MakeXYWH(0, 0, W, H * (1 - out)))
+    digital_bg(c, t)
+    tp = t - t0
+    text(c, kicker, W / 2, 440, 30, color, out_cubic(prog(tp, 0.0, 0.3)), 700, track=8)
+    size = 120
+    tw_ = text_w(title, size, 800)
+    x = W / 2 - tw_ / 2
+    for i, ch in enumerate(title):
+        a = clamp(prog(tp, 0.05 + i * 0.015, 0.2 + i * 0.015) * 1.4)
+        r = smooth(prog(tp, 0.25 + i * 0.02, 0.6 + i * 0.02))
+        text(c, ch, x, 590, size, mix(CIPHER, color, r), a, 800, align="left")
+        x += text_w(ch, size, 800)
+    line(c, W / 2 - 60, 650, W / 2 + 60, 650, color, 4, out_cubic(prog(tp, 0.3, 0.6)))
+    c.restore()
+    if out > 0:
+        line(c, 0, H * (1 - out), W, H * (1 - out), color, 6, 0.9 * (1 - out))
+
+
 def frame(c, t):
     i = scene_at(t)
     name, t0, fn = SCENES[i]
     if i > 0 and name in SWEEP and t < t0 + SWEEP_DUR:
         k = in_out((t - t0) / SWEEP_DUR)
         edge = lerp(-300, W + 300, k)
-        # new scene everywhere, old scene on the side the band hasn't reached
         fn(c, t)
         c.save()
         pth = skia.Path()
@@ -1142,3 +2024,9 @@ def frame(c, t):
         c.drawPath(band, fill(SWEEP[name], 0.95))
     else:
         fn(c, t)
+    if name in DAYS:
+        day_strip(c, t, DAYS[name], 0.95)
+    if name in CARDS:
+        t1 = ls(FIRST[name]) - 0.1
+        if t < t1:
+            card(c, t, t0, t1, *CARDS[name])

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>▶ <a href="docs/media/tint_explainer.mp4">Watch the film</a></b> · <a href="https://github.com/iSparsh/tint/raw/main/docs/media/tint_explainer.mp4">download mp4</a> · <a href="ARCHITECTURE.md">architecture</a> · <a href="docs/design.md">design notes</a>
+  <b>▶ <a href="docs/media/tint_explainer.mp4">Watch the film</a></b> (7 min: the idea, then one team's week with it) · <a href="https://github.com/iSparsh/tint/raw/main/docs/media/tint_explainer.mp4">download mp4</a> · <a href="ARCHITECTURE.md">architecture</a> · <a href="docs/design.md">design notes</a>
 </p>
 
 # tint
