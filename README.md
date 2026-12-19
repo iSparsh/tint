@@ -1,191 +1,439 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<p align="center">
+  <a href="docs/media/tint_explainer.mp4"><img src="docs/media/art/hero.jpg" alt="Alice and Bob, in clay, passing sealed boxes between their laptops. Click to watch the film." width="100%"></a>
+</p>
+
+<p align="center">
+  <b>▶ <a href="docs/media/tint_explainer.mp4">Watch the film</a></b> · <a href="https://github.com/iSparsh/tint/raw/main/docs/media/tint_explainer.mp4">download mp4</a> · <a href="ARCHITECTURE.md">architecture</a> · <a href="docs/design.md">design notes</a>
+</p>
 
 # tint
 
-**A playground for one idea: confidentiality should be a property of content, not of places.**
+> [!WARNING]
+> **tint is a research prototype. Don't use it for production secrets.** The cryptography uses
+> vetted primitives (AWS-LC), but the protocol, the membership logic and the code built on them have
+> not been audited. Treat this repository as a working answer to a question you can run, read
+> and take apart. **Forks are encouraged:** take the implementation and add the features your team
+> needs.
 
-Today a secret's safety depends on *where* it is: which vault, which repo, which branch, which
-Slack DM. tint makes it depend on *what* it is. Every file in the working copy is routed by a
-policy to a **layer**. Each layer is sealed to the people allowed to read it. Every peer
-syncs every envelope to every teammate over iroh, because ciphertext is safe to pass around.
-There is no vault, no server, no push. "Publishing" just flips who can read an object (its
-ACL), and the object's id doesn't change.
+**tint makes secrets a layer of your repository instead of a place you keep them.** Every file is
+routed by one small policy file into a layer: `code`, `dev`, `prod`, and so on. Each layer is
+sealed so only its group can open it. The sealed layers then travel with the repo, peer to peer
+over [iroh](https://iroh.computer) and through the git remote you already have, even to machines
+that can't open them. A locked box is safe to hand to anyone. Joining a team means you get approved,
+not handed a `.env` file. Leaving a team rotates the keys and tells you exactly which values to change.
+AI agents get to *use* secrets without ever seeing them. Encryption follows the NSA's post-quantum
+**CNSA 2.0** suite, because ciphertext that is copied everywhere has to outlive quantum computers.
 
-```
-working copy ──snapshot──▶  code  layer → draft, sealed to your device → `publish` → public
-               (tint.policy) dev   layer → sealed to group:dev   (ML-KEM-1024 + P-384, CNSA 2.0)
-                             prod  layer → sealed to group:prod
-                                    │
-                         autoshare over iroh (every teammate, every envelope)
-```
+## Contents
 
-It came out of [Theo's "Why can't we commit .env files?"](https://www.youtube.com/shorts/vgdpLKxS8dY)
-and a reply about per-revision ACLs on top of jj with p2p autosharing.
+- [Why tint](#why-tint)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [How it works](#how-it-works)
+  - [Layers and the policy file](#layers-and-the-policy-file)
+  - [Sealing: who can open what](#sealing-who-can-open-what)
+  - [Sharing: iroh and the git mailbox](#sharing-iroh-and-the-git-mailbox)
+  - [Trust: pairing codes and safety numbers](#trust-pairing-codes-and-safety-numbers)
+  - [Groups: a history every peer agrees on](#groups-a-history-every-peer-agrees-on)
+  - [Leaving: rotation and the honest part](#leaving-rotation-and-the-honest-part)
+  - [Keys on your disk](#keys-on-your-disk)
+  - [AI agents](#ai-agents)
+- [Doing things with tint](#doing-things-with-tint)
+- [Options and configuration](#options-and-configuration)
+- [Runnable demos](#runnable-demos)
+- [Limits](#limits)
+- [Contributing and forking](#contributing-and-forking)
+- [Credits](#credits)
 
-## Try it: three runnable prototypes
+## Why tint
 
-```sh
-cargo run -- demo dev     # 1. clone → get approved → just run. no .env on disk, ever
-cargo run -- demo agent   # 2. AI agents use secrets without seeing them
-cargo run -- demo ship    # 3. CI is just another peer; offboarding tells you what to rotate
-cargo run -- demo         # all three
-```
+<img src="docs/media/art/why.jpg" alt="Bob, in clay, overwhelmed by a pile of sticky notes, chat bubbles and a padlocked vault" width="360" align="right">
 
-Every peer in a demo is a real repo directory with a real iroh endpoint (loopback, relays off),
-and every step goes through the same code as the CLI. The repos are left on disk afterwards so you
-can `cd` into them and look around.
+**Bob joins a team on Monday.** He clones the repo and the app won't start: it needs a `.env`.
+Someone pastes one into a Slack DM. It's from last month, so the payments key is stale.
+Someone else sends the right one, and now that key sits in two chat logs forever. On Wednesday, Bob
+gives an AI coding agent access to his terminal. It runs `env` while debugging, and the database
+password goes into a model's context window. In March, Bob leaves. Nobody is quite sure which keys
+he saw, so either nothing gets rotated or everything does.
 
-### 1 · The dev loop (`demo dev`)
-- Alice runs `tint snapshot`. tint.policy sends `.env` to layer `dev` (sealed to the group) and
-  everything else to `code` (a draft only her device can read). There's no `add` and no staging.
-- Bob's first `tint sync` is refused: strangers get nothing. He runs `tint join <ticket>`, a pairing
-  ceremony after which both screens show the same 8-digit code. Alice runs
-  `tint group add dev bob --code 1954-0847`; a mismatched code (a swapped key) is refused. Bob syncs
-  and runs `tint run -- pnpm dev`: the secrets go into the process environment and never touch disk.
-- Bob pastes a live key into `src/config.ts`. Snapshot refuses with *"contains the value of
-  STRIPE_KEY"*. This is an exact match: tint knows every value Bob can read, so it doesn't need
-  regex heuristics.
+None of this is anyone's fault. Secrets live in *places* (chat, password managers, vault servers,
+CI settings), and a secret is only as safe as the place it currently sits. tint tries a different
+idea: **make safety a property of the secret itself**, so it can travel anywhere.
 
-### 2 · AI agents (`demo agent`)
-- **Local agent** (e.g. Claude Code on your laptop): `tint grant claude --keys DATABASE_URL --ttl 15m`.
-  The agent runs commands with `tint run --grant …`. Only the granted keys are injected, and output
-  is scrubbed so the model's context sees `‹DATABASE_URL›`, never the value (base64 forms too).
-  Files are the other way out (`env > debug.log`), and the leak guard catches those at snapshot.
-  Agent work stays a draft until a human runs `publish`, so review means declassification.
-  Every use goes to `tint audit`.
-- **Remote agent** (a cloud sandbox): it gets its own device, is added to a narrow group (`agents`)
-  holding test-only keys, on a **lease**. When the lease expires, the next admin write removes it
-  and starts a new epoch. You can't take a key back, so leases end by rotation.
+As stories:
 
-### 3 · Shipping (`demo ship`)
-- `prod` needs **two approvals** for membership changes. Bob co-admins it. Alice proposes adding the
-  CI runner; nothing is wrapped to CI until Bob syncs and runs `tint group approve prod <id>`.
-  `tint group log prod` shows the signed op DAG in the order every peer folds it.
-- Alice closes her laptop, and CI pulls everything **from Bob**. Availability comes from any teammate.
-- CI deploys with `tint run --scrub --layer prod -- sh deploy.sh`, and the logs show `‹STRIPE_KEY›`.
-- Bob leaves: `tint group remove dev bob` (and `prod`, where he can't vote on his own removal, so
-  Alice's approval is 1 of 1) starts a new epoch and prints **what Bob could read that is still live**. `tint status` keeps flagging those values (`⚠ seen by removed member bob — rotate`)
-  until they change. Replication to Bob also stops: neither Alice nor CI will sync with him again.
+- **As a new teammate**, I want to clone, get approved once and run the app, **so that** nobody
+  has to send me secrets and none land on my disk.
+- **As a team lead**, I want adding someone to production to take two approvals, **so that** one
+  compromised or careless admin can't hand out prod.
+- **As the person offboarding a teammate**, I want to know exactly which live values they could
+  read, **so that** I rotate those values and only those.
+- **As a developer using AI agents**, I want my agent to run tests against the real database
+  without the password ever reaching the model, **so that** a prompt injection can't leak it.
+- **As a CI runner**, I want to pull production secrets from whichever teammate (or the git remote)
+  is reachable, **so that** a deploy doesn't depend on one person's laptop being open.
+- **As anyone**, I want ciphertext I share today to stay sealed against a quantum computer later,
+  **so that** "record now, decrypt later" doesn't work.
 
-## Use it by hand
+## Requirements
 
-```sh
-cargo install --path .              # puts `tint` on PATH
-cd my-project && tint init alice    # device keys, sealed under your OS keyring (+ TPM with --features hardware)
-tint group create dev
-tint snapshot                       # alias: tint s
-tint publish                        # declassify your draft code
-tint serve --qr                     # prints a ticket (relays on: works across NATs)
+| | |
+|---|---|
+| **Rust** | Recent stable with edition 2024 (developed on 1.100; `rustup update`). A C compiler for AWS-LC and SQLite (both bundled) |
+| **OS** | Linux, macOS or Windows. Tested on Linux; macOS and Windows paths are written but not yet validated |
+| **A key store** | One of: the OS keyring (Secret Service on Linux, Keychain, Credential Manager), a TPM 2.0 / Secure Enclave (`--features hardware`), a passphrase, or an env var for CI |
+| **git** | For the git-remote mailbox (optional, recommended) |
+| **jj** | Optional: `tint jj-setup` adds `jj secrets …` |
+| **FIPS build** | Optional `--features fips`: needs `cmake` and Go at build time |
 
-# on a teammate's machine
-tint init bob && tint join <ticket> # pairing ceremony: compare the 8-digit code
-# alice: tint status → tint group add dev bob --code NNNN-NNNN
-tint sync && tint checkout && tint run -- npm run dev
-```
-
-**No one online? The git remote is the mailbox.** `tint sync` also pushes and pulls every sealed,
-signed item to a hidden ref, `refs/tint/data`, on the repo's git remote (`origin` by default;
-`TINT_MAILBOX=<remote>` to pick another, `TINT_MAILBOX=off` or `--no-mailbox` to skip;
-`tint mailbox` syncs with it alone). Laptops still talk directly over iroh when they can. The git
-host only ever stores ciphertext, and every item is validated on the way in, exactly as from a peer.
-Onboarding can be fully asynchronous too:
+## Getting started
 
 ```sh
-bob$   tint whoami --card               # sends the card any way; reads the safety number over a call
-alice$ tint group add dev <tintcard> --code "<bob's 60-digit safety number>" && tint sync
+git clone https://github.com/iSparsh/tint && cd tint
+cargo install --path .           # puts `tint` on your PATH
+tint demo all                    # three narrated scenarios on loopback; nothing leaves your machine
+```
+
+Then in a project of your own:
+
+```sh
+cd my-project
+tint init alice                  # device keys, sealed under your OS keyring (+ TPM with --features hardware)
+tint group create dev            # you're the owner; epoch-1 key wrapped to you
+tint snapshot                    # .env → layer dev (sealed), everything else → code (your private draft)
+tint run -- npm run dev          # secrets go into the process environment, never onto disk
+```
+
+Invite a teammate, **live**:
+
+```sh
+alice$ tint serve --qr                       # prints a ticket (and a QR code)
+bob$   tint init bob && tint join <ticket>   # both screens show the same 8-digit code
+alice$ tint group add dev bob --code 1234-5678
+bob$   tint sync && tint run -- npm run dev
+```
+
+…or **asynchronously**, through the git remote, with nobody online at the same time:
+
+```sh
+bob$   tint whoami --card                    # send the card any way; read the safety number aloud on a call
+alice$ tint group add dev <bob's tintcard> --code "<bob's 60-digit safety number>" && tint sync
 bob$   tint trust <alice's tintcard> --code "<alice's safety number>" && tint sync
 ```
 
-Groups: `group create <g> [--quorum N]` (prod defaults to 2), `group add <g> <who> [--tier owner|admin|member|agent] [--ttl 1h]`,
-`group remove`, `group approve <g> <proposal>`, `group tier`, `group quorum`, `group leave`, `group log <g>`, `group ls`.
+<details>
+<summary><b>See it: pairing a new teammate</b> (real output, animated)</summary>
 
-Other commands: `status`, `log [layer]`, `env [--show]`, `grant`, `audit`,
-`vault` (where the vault key comes from), `whoami [--card]` (safety number; a pasted card is added
-with `--code "<their 60-digit safety number>"`).
+<img src="docs/media/join.gif" alt="Bob is denied on first sync, joins with a pairing code, a wrong code is refused, the right one is approved" width="100%">
 
-### Where keys live
+</details>
 
-Nothing secret is stored in the clear. `.tint/tint.db` (SQLite) holds replicated rows (already
-sealed and signed) and private rows (device keys, grants, audit, peers) encrypted under a **vault
-key**. The vault key is never stored: it's derived from every configured factor (`--keystore`):
+<details>
+<summary><b>See it: onboarding through the git remote</b> (real output, animated)</summary>
 
-| factor | where its 32 bytes live |
+<img src="docs/media/mailbox_session.gif" alt="Alice adds Bob by card and safety number, syncs to the git remote; Bob trusts Alice, syncs, and reads the secret" width="100%">
+
+</details>
+
+## How it works
+
+The short version: **color means you can open it; frosted gray means you hold it but can't.**
+For the full picture, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### Layers and the policy file
+
+`tint.policy` routes every path to a layer. The first matching rule wins, and unmatched paths are `code`:
+
+```text
+**/.env*           -> dev
+deploy/prod.env    -> prod
+```
+
+`code` starts as your **draft**, sealed to your device alone, until you `tint publish` it. Every
+other layer is sealed to the **group** of the same name. There's no staging area: like jj,
+`tint snapshot` records everything, and the policy decides confidentiality, not your memory.
+
+<details>
+<summary><b>Animated: files routed into layers, seen by three people</b></summary>
+
+<img src="docs/media/layers.gif" alt="Four files slide through tint.policy into code, dev and prod boxes; the boxes turn frosted depending on who is looking" width="100%">
+
+</details>
+
+### Sealing: who can open what
+
+Each group has an **epoch key**, a random AES-256 key. It is wrapped to every member with
+**ML-KEM-1024 + ECDH P-384** (a hybrid combined with HKDF-SHA-384). Objects are sealed with
+**AES-256-GCM** under per-object derived keys. Every envelope, group change and ref is signed
+with **ML-DSA-87**. Object ids are SHA-384 of the plaintext with a keyed salt, so readers verify
+integrity and outsiders can't guess short secrets from the id. Publishing keeps ids, so
+declassifying code is a re-seal, not a rewrite.
+
+### Sharing: iroh and the git mailbox
+
+Ciphertext is safe to gossip, so **every teammate replicates every layer**, including the ones they
+can't open. That's where availability comes from. Two channels:
+
+- **iroh:** laptops dial each other by public key over QUIC, with NAT traversal and relay fallback.
+  `tint serve` + `tint sync <ticket>`.
+- **the git mailbox:** `tint sync` also pushes and pulls every sealed item to a hidden ref,
+  `refs/tint/data`, on your git remote. It's an always-on peer every repo already has. The merge is
+  a union that never deletes, and everything pulled is validated just like data from a peer.
+
+<details>
+<summary><b>Animated: direct sync, then the git remote covering for whoever is offline</b></summary>
+
+<img src="docs/media/mailbox.gif" alt="Alice and Bob sync directly; Bob goes offline and Alice pushes to the git remote; Alice goes offline and Bob pulls, opening only what's his" width="100%">
+
+</details>
+
+### Trust: pairing codes and safety numbers
+
+A ticket is only an address. Strangers who dial you get one thing: the **pairing ceremony**.
+1. The joiner commits to a hash of their key before seeing yours, then reveals it.
+2. Both screens show the same 8-digit code, but only if nobody swapped a key in between.
+
+The commitment means a machine-in-the-middle gets one blind guess in 10⁸. Cards pasted out of
+band are checked with a 60-digit **safety number** instead, as in Signal. After that:
+- only **teammates** (members of groups you trust) can sync with you;
+- every stored item must be signed by someone allowed to write it;
+- a group nobody you trust has signed for is treated as a forgery and dropped.
+
+### Groups: a history every peer agrees on
+
+Group membership is a **signed DAG** of changes. Each change names the changes its author had
+already seen. When two admins act while offline, the history forks instead of conflicting. Every
+peer then sorts the same set of changes the same way (parents first, then clearance, seniority and
+hash) and checks each one against the rules at its place in that order. That way everyone computes
+the same members.
+
+- **Tiers:** owner > admin > member > agent. You can only act on people at or below your level,
+  and agents never vote.
+- **Quorum:** each group has an approval count (`prod` defaults to 2). A change waits as a proposal
+  until enough admins `tint group approve` it, and no keys move before that.
+- **Trickle-down:** if every owner leaves, the admins inherit owner powers, still by quorum.
+- **Remove wins:** anything a removed device did that the remover hadn't seen is voided.
+
+<details>
+<summary><b>Animated: a fork, the deterministic order, and a two-person approval</b></summary>
+
+<img src="docs/media/dag.gif" alt="Alice and Bob add people concurrently; the DAG forks and merges; numbers show the fold order; a prod proposal waits for Bob's approval before a key goes to CI" width="100%">
+
+</details>
+
+<details>
+<summary><b>Screenshot: <code>tint group log prod</code> after a two-person approval</b></summary>
+
+<img src="docs/media/quorum.png" alt="Alice proposes adding CI to prod, 1 of 2 approvals; Bob approves; the group log lists each signed op" width="100%">
+
+</details>
+
+### Leaving: rotation and the honest part
+
+Removing someone starts a new epoch wrapped only to those who remain, and from then on new
+content is sealed to it. But **no system can make someone forget a secret they already saw**. So
+tint doesn't pretend. It lists exactly which *live* values the removed person could read, and
+`tint status` keeps flagging them until they change.
+
+<details>
+<summary><b>Animated and screenshot: offboarding</b></summary>
+
+<img src="docs/media/rotation.gif" alt="Bob is removed; a new epoch key goes to Alice and Carol; new secrets are frosted to Bob; tint lists what to rotate" width="100%">
+
+<img src="docs/media/offboard.png" alt="tint group remove output with the rotation list" width="100%">
+
+<img src="docs/media/art/offboard.jpg" alt="Clay Bob waves goodbye with a box while a padlock changes color" width="420">
+
+</details>
+
+### Keys on your disk
+
+Nothing secret is stored in the clear. `.tint/tint.db` (SQLite) holds the replicated items, which
+are already sealed. Your private rows (device keys, grants, audit log) are encrypted under a
+**vault key** that is never stored: it's derived from every factor you configure.
+
+| factor | where its secret lives |
 |---|---|
-| `keyring` (default) | macOS Keychain · Windows Credential Manager · Linux Secret Service |
-| `hardware` | sealed by a non-exportable TPM 2.0 / Secure Enclave key (`--features hardware`) |
+| `keyring` | macOS Keychain · Windows Credential Manager · Linux Secret Service |
+| `hardware` | a non-exportable TPM 2.0 / Secure Enclave key (`--features hardware`) |
 | `passphrase` | PBKDF2-HMAC-SHA-384 of `TINT_PASSPHRASE` |
 | `env` | `TINT_VAULT_SECRET`, for CI runners |
 | `file` | `.tint/vault.key`, tests and demos only |
 
-### With jj
+The default is `hardware + keyring` when both exist. A Secure Enclave only speaks P-256, which a
+future quantum computer could break, so pairing it with the keyring's symmetric protection keeps
+the vault post-quantum.
 
-```sh
-tint jj-setup
-jj secrets status            # = tint status
-jj secrets run -- cargo test
-```
+### AI agents
 
-`jj-setup` adds a `jj secrets` alias (`jj util exec`). It also sets `snapshot.auto-track` so jj
-**never snapshots `.tint/` or any path tint.policy marks as secret**. Without that, jj's automatic
-working-copy snapshot would commit your `.env` (and your device key) the first time you run any jj
-command. That really happened while building this. tint commits also record the jj change id
-they were taken alongside (`tint log dev` → `jj:qxlypmkl…`).
+<img src="docs/media/art/agent.jpg" alt="A clay robot types at a terminal; a key on screen becomes a tag" width="320" align="right">
 
-## How it works
+An agent gets a **grant**, not a secret: these keys, until then (`tint grant claude --keys
+DATABASE_URL --ttl 15m`). `tint run --grant …` injects only the granted keys and **scrubs every
+known secret value from the output by exact match**, including base64. The agent sees
+`‹DATABASE_URL›`, never the value. Files are guarded too: a snapshot refuses to put a known secret
+value into `code`. A remote agent can instead be its own device in a narrow group on a lease. When
+the lease ends, the next admin write proposes removing it (applied at once in a quorum-1 group),
+and the group rotates.
 
-| Piece | Choice | Why |
+<details>
+<summary><b>See it: a prompt-injected agent tries to exfiltrate</b> (real output, animated)</summary>
+
+<img src="docs/media/agent.gif" alt="An agent runs tests through a grant; then tries env | grep and base64; every value comes out as a placeholder" width="100%">
+
+</details>
+
+<details>
+<summary><b>Screenshot: the leak guard refusing a pasted key</b></summary>
+
+<img src="docs/media/leak.png" alt="tint snapshot refuses because a secret value would land in the code layer" width="100%">
+
+</details>
+
+<br clear="right">
+
+## Doing things with tint
+
+| I want to… | do this |
+|---|---|
+| start using tint in a repo | `tint init <name>`, `tint group create dev`, `tint snapshot` |
+| run my app with secrets | `tint run -- <cmd>` (add `--scrub` to redact values from output) |
+| see what's going on | `tint status`: layers, readability, groups, proposals, join requests, values to rotate |
+| invite someone (live) | `tint serve --qr` → they `tint join <ticket>` → `tint group add dev <name> --code <code>` |
+| invite someone (async) | exchange `tint whoami --card`, verify safety numbers, `tint group add` / `tint trust`, `tint sync` |
+| add someone to a second group | `tint group add prod bob --tier admin` (known teammates need no new code) |
+| require two approvals | `tint group create prod` (defaults to 2) or `tint group quorum <g> 2`; others run `tint group approve <g> <id>` |
+| offboard someone | `tint group remove <g> <name>`, rotate what it lists, `tint snapshot`, `tint sync` |
+| let an agent use a key | `tint grant <agent> --keys A,B --ttl 15m` → `tint run --grant <id> -- <cmd>` |
+| set up CI | `tint init ci --keystore env` (prints `TINT_VAULT_SECRET` once), have it join, then `tint sync && tint run --scrub --layer prod -- ./deploy.sh` |
+| share code | `tint publish` (to everyone) or `tint publish --to reviewers` |
+| use it from jj | `tint jj-setup`, then `jj secrets status`, `jj secrets run -- cargo test` |
+
+<details>
+<summary><b>Screenshot: <code>tint status</code></b></summary>
+
+<img src="docs/media/status.png" alt="tint status showing layers, masked values, a group with its quorum, and a pending join request with its code" width="100%">
+
+</details>
+
+## Options and configuration
+
+<details>
+<summary><b>Every command</b></summary>
+
+| command | what it does | options |
 |---|---|---|
-| Identity | Per device: ML-DSA-87 signing key (id = SHA-384 of it), ML-KEM-1024 + P-384 keys, and an ed25519 iroh endpoint, all bound in one signed **card** | Peers check that the card's endpoint is the one QUIC authenticated |
-| Crypto | **CNSA 2.0** via AWS-LC: ML-KEM-1024 (+ P-384 hedge) → HKDF-SHA-384 → AES-256-GCM wraps epoch keys; objects are AES-256-GCM under a per-object derived key; ML-DSA-87 signs ops, refs and envelopes | Ciphertext is autoshared everywhere, so it has to survive harvest-now-decrypt-later. `--features fips` links the FIPS 140-3 module |
-| Transport | iroh QUIC (offers X25519MLKEM768). Defense in depth only | Dial by public key, NAT traversal, relay fallback |
-| Object ids | `SHA-384(plaintext)`, where the plaintext includes an HMAC-SHA-384 **keyed salt** | Readers check integrity after decrypting. Outsiders can't brute-force short secrets from the id. The id stays the same when published |
-| Groups | A signed op **DAG** per group, folded in a deterministic order (topological; concurrent ops by tier, seniority, hash). Tiers owner > admin > member > agent; per-group **quorum**; authority **trickles down** when a tier empties; **remove wins** over a removed device's unseen ops | Concurrent admins fork instead of conflicting, and every peer with the same ops computes the same members. Keys are a derived obligation: if anyone outside the group holds the current epoch, the next member to write rekeys; members lacking keys get them shared |
-| Labels | An envelope is sealed under a set of keys, and all of them are needed | Intersection of readers. A draft = your self key; a layer = its group's current epoch |
-| Trust | Self + devices verified by pairing code / safety number, then (to a fixpoint) members of groups one of them signed for | A group no trusted device ever signed for is a forgery and is dropped |
-| Sync | Teammates only. Exchange inventories, send what the other side lacks; every envelope must be signed by a device allowed to write it | Strangers get the pairing ceremony and nothing else |
+| `init <name>` | create a repo here with a fresh device identity | `--keystore keyring,hardware,passphrase,env,file` |
+| `whoami` | device id and safety number | `--card` prints your shareable card |
+| `join <ticket>` | pairing ceremony with someone's `tint serve` | `--code <NNNN-NNNN>`, `--local` |
+| `trust <tintcard>` | trust a pasted card after checking its safety number | `--code "<60 digits>"` |
+| `vault` | where the vault key comes from; what's available here | |
+| `group create <g>` | new group, you're its owner | `--quorum N` |
+| `group add <g> <who>` | add a join request, a known teammate or a pasted card | `--tier owner\|admin\|member\|agent`, `--admin`, `--ttl 1h`, `--code` |
+| `group remove <g> <who>` | remove; rotates and lists exposed values | |
+| `group approve <g> <id>` | approve a pending proposal | |
+| `group tier <g> <who> <tier>` | change someone's tier | |
+| `group quorum <g> <n>` | change the approval count | |
+| `group leave <g>` | leave yourself | |
+| `group log <g>` / `group ls` | history in fold order / members and proposals | |
+| `snapshot` (`s`) | record the working copy into layers | `-m <message>` |
+| `status` (`st`) | layers, groups, proposals, exposures | |
+| `log [layer]` | history of a layer | |
+| `publish` | declassify your draft code | `--to <group>` |
+| `checkout` | write published code to disk | `--with-secrets` |
+| `env` | keys you can read | `--show` |
+| `run -- <cmd>` | run with secrets in the environment | `--grant <id>`, `--scrub`, `--layer <l>`, `--no-snapshot` |
+| `grant <agent>` | capability for an agent | `--keys A,B`, `--ttl 15m` |
+| `audit` | every secret use on this device | |
+| `serve` | serve this repo over iroh | `--local`, `--qr` |
+| `sync [ticket]` | sync with peers and the git mailbox | `--local`, `--no-mailbox` |
+| `mailbox [remote]` | sync with the git mailbox only | |
+| `jj-setup` | `jj secrets` alias, keep secrets out of jj snapshots | |
+| `demo dev\|agent\|ship\|all` | narrated runnable scenarios | `--dir <path>` |
 
-Code: [crypto.rs](src/crypto.rs) · [vault.rs](src/vault.rs) · [store.rs](src/store.rs) · [model.rs](src/model.rs) ·
-[group.rs](src/group.rs) · [repo.rs](src/repo.rs) · [sync.rs](src/sync.rs) · [run.rs](src/run.rs) · [demo.rs](src/demo.rs) ·
-[tests.rs](src/tests.rs) (`cargo test`: strangers, tampering, non-member writes, forged ops and refs, removal,
-leak guard, publish, hybrid-wrap binding, sealed private rows, pairing codes, concurrent forks, mutual removal,
-remove-wins voiding, prod quorum, trickle-down, and a randomized test where replicas make concurrent changes
-over random partial syncs and must converge to identical state with clean keys).
-Design notes (storage, crypto, trust, membership DAG, quorum, relays): [docs/design.md](docs/design.md).
+</details>
 
-## Honest limits (it's a playground)
+<details>
+<summary><b>Environment variables and build features</b></summary>
 
-- **Revocation can't be retroactive.** A removed member keeps whatever they already decrypted.
-  tint's answer is to tell you exactly what to rotate, not to pretend.
-- **Grants are enforced by the agent's own machine.** An agent running as your OS user can ask the
-  OS keyring for the vault factor just as `tint` does. A real broker would be a separate process or
-  user, or a remote device with a narrow group (prototype 2b).
-- **The iroh transport is not CNSA** (ed25519 / X25519MLKEM768). Confidentiality and integrity come
-  from the envelope layer, which is.
-- **Group names are first-come.** A verified member could create a group named `prod` before you do,
-  and two founders creating the same name before syncing keep separate groups. Fix: name groups by
-  genesis hash, with names bound by a repo-level root group.
-- **No timelocked devolution yet.** Authority trickles down only when a tier is actually empty; taking
-  over from owners who are present but unresponsive needs trusted time (op timestamps are
-  author-claimed, which is also why ending a lease needs the normal quorum).
-- **Teammates are trusted with `code`.** Any current teammate can publish to `code` (as anyone with
-  push access can push to git). Secret layers only move by members of their group.
-- **Metadata is visible to anyone holding envelopes:** sizes, labels (group + epoch), ref names, timing.
-  With the git mailbox that means anyone who can read the repo, plus member cards (device names and
-  public keys) and the membership DAG. **Use a private remote**; on a public repo, set `TINT_MAILBOX=off`
-  or point it at a private one. Git's own access control also decides who can *pull*: a removed
-  member with repo access still fetches new ciphertext (which they can't open).
-- **No multi-device people yet** (a person = one device). There's no conflict UI for divergent layer
-  heads (it picks a descendant, else the newest). Sync sends whole inventories rather than doing
-  range-based set reconciliation.
-- **Scrubbing is exact-match** on raw values and base64. Other encodings or partial leaks get past
-  it. The file leak guard needs values of 8 characters or more.
+| variable | effect |
+|---|---|
+| `TINT_KEYSTORE` | default factors for `tint init`, e.g. `keyring` or `passphrase,keyring` |
+| `TINT_PASSPHRASE` | the `passphrase` factor |
+| `TINT_VAULT_SECRET` | the `env` factor (CI) |
+| `TINT_MAILBOX` | git remote for the mailbox; `off` disables it (default: `origin`, else the first remote) |
+| `TINT_ROOT` | repo root (also honors `JJ_WORKSPACE_ROOT`) |
 
-## Where this could go
+| cargo feature | effect |
+|---|---|
+| `hardware` | TPM 2.0 / Secure Enclave vault factor |
+| `hardware-linux-tpm` | talk to the Linux TPM directly (needs tpm2-tss and `/dev/tpmrm0` access) |
+| `fips` | link the FIPS 140-3 validated AWS-LC module |
 
-- **A real jj backend.** Today the `code` layer is tint's own little VCS. jj's storage is pluggable,
-  so the `code` layer could *be* jj commits, with `publish` as jj's push.
-- Proper group key agreement (MLS / OpenMLS) for forward secrecy and many devices per person.
-- `tint broker`: a long-running local daemon that agents talk to over a socket, so they never share
-  a filesystem with the keys.
-- A `tint serve --blind` mode for an always-on box that holds ciphertext for teams without a git
-  remote.
+</details>
+
+<details>
+<summary><b>Choosing a mailbox remote (read this for public repos)</b></summary>
+
+Whoever can read the git remote sees the mailbox's metadata: item sizes, group names, member
+cards (device names and public keys), the membership history and timing. They never see a
+secret value. On a **public** repo that metadata is public. Point `TINT_MAILBOX` at a private
+remote, or set `TINT_MAILBOX=off` and sync over iroh only. Git's access control, not tint, decides
+who can pull, so a removed member with repo access still fetches new ciphertext (which they can't open).
+
+</details>
+
+## Runnable demos
+
+`tint demo all` runs three narrated scenarios. Every peer is a real repo with a real iroh endpoint
+on loopback.
+
+1. **The dev loop:**
+   - Bob is denied, pairs with a code, and is approved.
+   - A wrong code is refused.
+   - He runs the app with secrets never written to disk.
+   - The leak guard catches a pasted key.
+2. **AI agents:**
+   - Grants, output scrubbing (including base64), and the file leak guard.
+   - A remote sandbox agent on a lease that ends by rotation.
+3. **Shipping:**
+   - `prod` needs two approvals.
+   - CI pulls from Bob while Alice is offline and deploys with scrubbed logs.
+   - Bob leaves: rotation lists, and nobody syncs with him again.
+
+## Limits
+
+This is a prototype. The [design notes](docs/design.md) and [ARCHITECTURE.md](ARCHITECTURE.md)
+cover these in depth:
+- **Unaudited.** An [adversarial review](docs/design.md#8-adversarial-review-2026-12-19) found and fixed real bugs; there will be more.
+- **Revocation isn't retroactive.** tint tells you what to rotate; it can't make anyone forget.
+- **Grants are enforced on the agent's own machine.** An agent running as your OS user can reach
+  the keyring as `tint` does. A separate broker process is future work.
+- **The iroh transport isn't CNSA** (ed25519, X25519MLKEM768). Confidentiality comes from the envelope layer, which is.
+- **Group names are first-come**; collisions are reported, not resolved.
+- **No multi-device people**, no conflict UI for divergent layer heads, no range-based set reconciliation.
+- **Platform validation:** tested on Linux with the Secret Service keyring. TPM, Secure Enclave,
+  macOS Keychain and Windows are written but untested.
+
+## Contributing and forking
+
+**Fork it.** tint is meant to be a starting point. Good directions:
+- a real jj backend for the `code` layer;
+- an MLS-based group key agreement for forward secrecy;
+- a `tint broker` daemon so agents never share a filesystem with keys;
+- multi-device identities;
+- per-OS validation.
+
+`cargo test` runs 30 tests, including a randomized convergence test and regression tests for every
+review finding. `tint demo all` should stay green. Issues and pull requests are welcome, but
+expect research-project pace.
+
+## Credits
+
+- Built on [iroh](https://iroh.computer), [AWS-LC](https://github.com/aws/aws-lc-rs),
+  [SQLite](https://sqlite.org) and the idea behind [jj](https://github.com/jj-vcs/jj).
+- Inspired by [Theo's "Why can't we commit .env files?"](https://www.youtube.com/shorts/vgdpLKxS8dY),
+  and by the design ideas in [FactorSeal](https://github.com/cachix/factorseal) and
+  [Bitwarden's device login](https://bitwarden.com/help/log-in-with-device/).
+- The film and illustrations are AI-generated claymation; see [video/README.md](video/README.md)
+  for every tool and cost.

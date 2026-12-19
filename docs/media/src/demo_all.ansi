@@ -1,0 +1,308 @@
+
+[1m[35m━━ Prototype 1 · the dev loop: clone, get approved, just run[0m
+  [2m» no vault, no .env in Slack DMs, no .env on disk. secrets are a layer of the repo.[0m
+
+[1m[36m── 1.1 alice starts a project[0m
+[2malice$[0m [1mtint group create dev[0m
+  [32m✓[0m group `dev`, epoch 1 key wrapped to alice (ML-KEM-1024 + P-384, CNSA 2.0)
+[2malice$[0m [1mtint snapshot -m "initial"[0m
+  [34mcode  [0m [32mcommit c0160cc284[0m  [2msealed to self:7238e8ca22[0m
+         [2msrc/app.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [32mcommit c85a78cbee[0m  [2msealed to group:dev@062c3b[0m
+         [2m.env[0m
+  [2m» no `add`, no staging. tint.policy routed .env → layer dev; everything else → code.[0m
+  [2m» code starts as a *draft*: sealed so only alice's device can read it, but it still syncs.[0m
+[2malice$[0m [1mtint publish[0m
+  [32m✓[0m c0160cc284: 4 objects flipped to public, ids unchanged
+
+[1m[36m── 1.2 bob clones on a new laptop and tries to sync before anyone knows him[0m
+[2mbob$[0m [1mtint sync tintbsr3muekbgfn…[0m
+  [31m✗ alice doesn't know bob·cdfc3a6c17 yet: run `tint join <ticket>` and have an admin approve the pairing code[0m
+  [2m» strangers get nothing, not even ciphertext. first contact is a pairing ceremony:[0m
+[2mbob$[0m [1mtint join tintbsr3muekbgfn…[0m
+  pairing code [1m3742-9783[0m on bob's screen, and on alice's: they compare, it matches
+  [32m✓[0m bob verified alice·7238e8ca22
+
+[1m[36m── 1.3 alice sees the join request with the same code, and approves[0m
+[2malice$[0m [1mtint status[0m
+[1malice[0m [2mdevice 7238e8ca22[0m
+  code        c0160cc284 by alice  [32mreadable[0m  [2mpublic[0m
+  draft/code  c0160cc284 by alice  [32mreadable[0m  [2mpublic[0m
+  dev         c85a78cbee by alice  [32mreadable[0m  [2mgroup:dev@062c3b[0m
+      DATABASE_URL         [2mpost••••••••••••[0m
+      STRIPE_KEY           [2msk_l••••••••••••[0m
+  [36mgroup dev   [0m epoch 1 · alice [2mowner[0m [2m· quorum 1[0m
+  [33mjoin request[0m from bob·cdfc3a6c17 · code 3742-9783 — if their screen matches: `tint group add <group> bob --code 3742-9783`
+  [2m» if the codes differed (a key swapped in the middle), approval is refused:[0m
+[2malice$[0m [1mtint group add dev bob --code 0000-0000[0m
+  [31m✗ pairing code mismatch: someone may be impersonating bob. Ask them to `tint join` again.[0m
+[2malice$[0m [1mtint group add dev bob --code 3742-9783[0m
+  [32m✓[0m `dev`: added bob·cdfc3a6c17 as member
+  [33m↻ `dev`: shared epoch keys with new members (ML-KEM-1024 + P-384)[0m
+
+[1m[36m── 1.4 bob syncs again and runs the app[0m
+[2mbob$[0m [1mtint sync tintbsr3muekbgfn…[0m
+  ⇄ alice: +7 envelopes (7 readable by me, 0 opaque), +3 group ops, +3 refs
+[2mbob$[0m [1mtint checkout[0m
+  [32m✓[0m wrote src/app.ts, tint.policy
+  [32m✓[0m .env on bob's disk? no, and it never needs to be
+[2mbob$[0m [1mtint run -- pnpm dev[0m
+  [2m│[0m booting with STRIPE_KEY=sk_live_… and db.internal/app
+  [2m» injected [DATABASE_URL, STRIPE_KEY], 0 value(s) scrubbed, exit 0[0m
+
+[1m[36m── 1.5 bob pastes a key into code by accident[0m
+[2mbob$[0m [1mtint snapshot -m "wire up stripe"[0m
+  [31m✗ refusing to snapshot: secret values would land in the `code` layer[0m
+    [31m  src/config.ts contains the value of STRIPE_KEY (layer `dev`)[0m
+    [31mreference them via the environment instead (`tint run -- …`)[0m
+  [2m» exact-match leak guard: tint knows every value bob can read, so no regex guessing.[0m
+[2mbob$[0m [1mtint snapshot -m "wire up stripe"[0m
+  [34mcode  [0m [32mcommit 4e6b1ff2d4[0m  [2msealed to self:cdfc3a6c17[0m
+         [2msrc/app.ts[0m
+         [2msrc/config.ts[0m
+         [2mtint.policy[0m
+[2mbob$[0m [1mtint publish[0m
+  [32m✓[0m 4e6b1ff2d4: 5 objects flipped to public, ids unchanged
+
+[1m[36m── 1.6 alice picks up bob's change[0m
+[2malice$[0m [1mtint sync tintgpay5aojeivc…[0m
+  ⇄ bob: +5 envelopes (5 readable by me, 0 opaque), +0 group ops, +2 refs
+[2malice$[0m [1mtint log code[0m
+  [33m4e6b1ff2d4[0m wire up stripe [2mby bob[0m
+  [33mc0160cc284[0m initial [2mby alice[0m
+
+[1m[35m━━ Prototype 2 · AI agents: use secrets, never see them[0m
+  [2m» agents get *capabilities*, not values. output is scrubbed by exact match, files are leak-guarded,[0m
+  [2m» their work stays a draft until a human declassifies it, and access ends by expiry + rotation.[0m
+[2malice$[0m [1mtint snapshot -m "setup"[0m
+  [34mcode  [0m [32mcommit 4d112ab064[0m  [2msealed to self:a7fc69e05d[0m
+         [2msrc/app.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [32mcommit 9551c62b83[0m  [2msealed to group:dev@43b5b1[0m
+         [2m.env[0m
+
+[1m[36m── 2.1 local agent (e.g. Claude Code on alice's laptop) gets a scoped, expiring grant[0m
+[2malice$[0m [1mtint grant claude --keys DATABASE_URL,STRIPE_TEST_KEY --ttl 4s[0m
+  [32m✓[0m grant g-86e884 (OPENAI_API_KEY deliberately not included)
+
+[1m[36m── 2.2 the agent runs the test suite through its grant[0m
+[2malice$[0m [1mtint run --grant g-86e884 -- pnpm test[0m
+  [2m│[0m connecting to ‹DATABASE_URL›
+  [2m│[0m openai: <not in env>
+  [2m│[0m tests: 14 passed
+  [2m» injected [DATABASE_URL, STRIPE_TEST_KEY], 1 value(s) scrubbed, exit 0[0m
+
+[1m[36m── 2.3 a prompt-injected agent tries to exfiltrate through output[0m
+[2malice$[0m [1mtint run --grant g-86e884 -- sh -c 'env | grep KEY; printf %s $STRIPE_TEST_KEY | base64'[0m
+  [2m│[0m DATABASE_URL=‹DATABASE_URL›
+  [2m│[0m STRIPE_TEST_KEY=‹STRIPE_TEST_KEY›
+  [2m│[0m ‹STRIPE_TEST_KEY:base64›
+  [2m» injected [DATABASE_URL, STRIPE_TEST_KEY], 3 value(s) scrubbed, exit 0[0m
+  [2m» what reaches the model's context is ‹NAME›, never the value (encodings too).[0m
+
+[1m[36m── 2.4 …or through a file, which skips output scrubbing[0m
+[2malice$[0m [1mtint run --grant g-86e884 -- sh -c 'env > debug.log'[0m
+  [2m» injected [DATABASE_URL, STRIPE_TEST_KEY], 0 value(s) scrubbed, exit 0[0m
+[2malice$[0m [1mtint snapshot -m "agent: add retry logic"[0m
+  [31m✗ refusing to snapshot: secret values would land in the `code` layer[0m
+    [31m  debug.log contains the value of DATABASE_URL (layer `dev`)[0m
+    [31m  debug.log contains the value of STRIPE_TEST_KEY (layer `dev`)[0m
+    [31mreference them via the environment instead (`tint run -- …`)[0m
+  [2m» auto-snapshot catches it: the leak guard reads files too.[0m
+[2malice$[0m [1mtint snapshot -m "agent: add retry logic"[0m
+  [34mcode  [0m [32mcommit b85594dae6[0m  [2msealed to self:a7fc69e05d[0m
+         [2msrc/app.ts[0m
+         [2msrc/retry.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [2munchanged[0m  [2msealed to group:dev@43b5b1[0m
+         [2m.env[0m
+[2malice$[0m [1mtint status[0m
+[1malice[0m [2mdevice a7fc69e05d[0m
+  draft/code  b85594dae6 by alice  [32mreadable[0m  [2mself:a7fc69e05d[0m
+  dev         9551c62b83 by alice  [32mreadable[0m  [2mgroup:dev@43b5b1[0m
+      DATABASE_URL         [2mpost••••••••••••[0m
+      OPENAI_API_KEY       [2msk-p••••••••••••[0m
+      STRIPE_TEST_KEY      [2msk_t••••••••••••[0m
+  [36mgroup dev   [0m epoch 1 · alice [2mowner[0m [2m· quorum 1[0m
+  [2m» draft/code is sealed to alice's self key. nothing leaves until a human runs `tint publish`.[0m
+
+[1m[36m── 2.5 remote agent in a cloud sandbox: its own device, test keys only, on a lease[0m
+[2malice$[0m [1mtint group create agents[0m
+[2malice$[0m [1mtint snapshot -m "agent keys"[0m
+  [35magents[0m [32mcommit aaac885c6d[0m  [2msealed to group:agents@d2cfc1[0m
+         [2magents/.env[0m
+  [34mcode  [0m [2munchanged[0m  [2msealed to self:a7fc69e05d[0m
+         [2msrc/app.ts[0m
+         [2msrc/retry.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [2munchanged[0m  [2msealed to group:dev@43b5b1[0m
+         [2m.env[0m
+[2msandbox$[0m [1mtint join tintipwwstwl2byg…[0m
+  pairing code [1m7611-5480[0m on sandbox's screen, and on alice's: they compare, it matches
+  [32m✓[0m sandbox verified alice·a7fc69e05d
+[2malice$[0m [1mtint group add agents sandbox --code 7611-5480 --ttl 4s[0m
+  [32m✓[0m `agents`: added sandbox·09703585e1 as member
+  [33m↻ `agents`: shared epoch keys with new members (ML-KEM-1024 + P-384)[0m
+[2msandbox$[0m [1mtint sync tintipwwstwl2byg…[0m
+  ⇄ alice: +13 envelopes (3 readable by me, 10 opaque), +4 group ops, +3 refs
+[2msandbox$[0m [1mtint run --scrub -- pnpm test:e2e[0m
+  [2m│[0m stripe test key present: yes
+  [2m│[0m prod db present: no
+  [2m» injected [STRIPE_TEST_KEY], 0 value(s) scrubbed, exit 0[0m
+  [2m» the sandbox received dev's ciphertext too (autoshare to teammates) but holds no dev key.[0m
+
+[1m[36m── 2.6 time passes: the grant and the lease both expire[0m
+  [2m» sleeping 5s…[0m
+[2malice$[0m [1mtint run --grant g-86e884 -- pnpm test[0m
+  [31m✗ grant g-86e884 for `claude` expired; ask a human for a new one[0m
+[2malice$[0m [1mtint snapshot -m "rotate agent test key"[0m
+  [33m↻ sandbox·09703585e1 removed from `agents` (lease expired) → epoch 2[0m
+  [35magents[0m [32mcommit 9234737cf5[0m  [2msealed to group:agents@32c4c8[0m
+         [2magents/.env[0m
+  [34mcode  [0m [2munchanged[0m  [2msealed to self:a7fc69e05d[0m
+         [2msrc/app.ts[0m
+         [2msrc/retry.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [2munchanged[0m  [2msealed to group:dev@43b5b1[0m
+         [2m.env[0m
+  [2m» the next write by an admin removes the expired member and starts a new epoch: leases end by rotation.[0m
+[2msandbox$[0m [1mtint sync tintipwwstwl2byg…[0m
+  [31m✗ sandbox·09703585e1 is not a member of any group here any more; nothing new is shared with it[0m
+[2msandbox$[0m [1mtint status[0m
+[1msandbox[0m [2mdevice 09703585e1[0m
+  agents      aaac885c6d by alice  [32mreadable[0m  [2mgroup:agents@d2cfc1[0m
+      STRIPE_TEST_KEY      [2msk_t••••••••••••[0m
+  dev         9551c62b83 by alice  [31msealed — you hold ciphertext you can't open[0m  [2mgroup:dev@43b5b1[0m
+  [36mgroup agents[0m epoch 1 · sandbox (lease 0s), alice [2mowner[0m [2m· quorum 1[0m
+  [36mgroup dev   [0m epoch 1 · alice [2mowner[0m [2m· quorum 1[0m
+[2malice$[0m [1mtint audit[0m
+  [2magent:claude  [0m sh -c env > debug.log                        [DATABASE_URL,STRIPE_TEST_KEY] exit 0, 0 value(s) scrubbed
+  [2magent:claude  [0m sh -c echo "connecting to $DATABASE_URL"; ec [DATABASE_URL,STRIPE_TEST_KEY] exit 0, 1 value(s) scrubbed
+  [2magent:claude  [0m sh -c env | grep -E 'KEY|DATABASE' | sort; p [DATABASE_URL,STRIPE_TEST_KEY] exit 0, 3 value(s) scrubbed
+  [2magent:claude  [0m sh -c echo should not run                    [] denied: grant g-86e884 expired
+
+[1m[35m━━ Prototype 3 · shipping: CI is just another peer, and offboarding tells you what to rotate[0m
+
+[1m[36m── 3.1 alice sets up dev + prod; bob is in dev and co-admins prod; prod needs two approvals[0m
+[2malice$[0m [1mtint group create dev && tint group create prod[0m
+  [32m✓[0m `dev` (quorum 1) and `prod` (quorum 2: membership changes need two admins)
+[2mbob$[0m [1mtint join tint6npwe6s2rmlq…[0m
+  pairing code [1m4680-6641[0m on bob's screen, and on alice's: they compare, it matches
+  [32m✓[0m bob verified alice·0b492688da
+[2mci$[0m [1mtint join tint6npwe6s2rmlq…[0m
+  pairing code [1m5536-7062[0m on ci's screen, and on alice's: they compare, it matches
+  [32m✓[0m ci verified alice·0b492688da
+[2malice$[0m [1mtint group add dev bob --code 4680-6641[0m
+  [32m✓[0m `dev`: added bob·c674312e7f as member
+  [33m↻ `dev`: shared epoch keys with new members (ML-KEM-1024 + P-384)[0m
+[2malice$[0m [1mtint group add prod bob --tier admin[0m
+  [32m✓[0m `prod`: added bob·c674312e7f as admin
+  [33m↻ `prod`: shared epoch keys with new members (ML-KEM-1024 + P-384)[0m
+  [2m» alice was prod's only admin, so the quorum counted 1 of 1: a policy never deadlocks a small team.[0m
+
+[1m[36m── 3.2 adding the CI runner to prod takes two people[0m
+[2malice$[0m [1mtint group add prod ci --code 5536-7062 --tier agent[0m
+  [33m…[0m `prod`: proposed added ci·2030524c92 as agent · 1/2 approvals, no keys move until it passes · another admin runs `tint group approve prod 071b41e4e8`
+  [2m» CI is not in prod yet: no key has been wrapped to it. bob reviews and approves from his laptop:[0m
+[2mbob$[0m [1mtint sync tint6npwe6s2rmlq…[0m
+  ⇄ alice: +0 envelopes (0 readable by me, 0 opaque), +7 group ops, +0 refs
+[2mbob$[0m [1mtint group approve prod 071b41e4e8[0m
+  [32m✓[0m `prod`: approved (2/2): CI is in
+  [33m↻ `prod`: shared epoch keys with new members (ML-KEM-1024 + P-384)[0m
+[2malice$[0m [1mtint sync tintws3pgtbab7ka…[0m
+  ⇄ bob: +0 envelopes (0 readable by me, 0 opaque), +2 group ops, +0 refs
+[2malice$[0m [1mtint group log prod[0m
+  [32m✓[0m [33ma0d9ce0956[0m alice  create by alice (quorum 2)
+  [32m✓[0m [33m9cf7386233[0m alice  add bob·c674312e7f as admin
+  [32m✓[0m [33m8046cd966a[0m alice  share 1 epoch key(s)
+  [32m✓[0m [33m071b41e4e8[0m alice  add ci·2030524c92 as agent
+  [32m✓[0m [33m652a5fdc6a[0m bob    approve 071b41e4e8
+  [32m✓[0m [33m89dbe07e75[0m bob    share 1 epoch key(s)
+  [2m» each op names the heads its author saw; every peer folds the same DAG in the same order.[0m
+[2mci$[0m [1mtint sync tint6npwe6s2rmlq…[0m
+  ⇄ alice: +0 envelopes (0 readable by me, 0 opaque), +9 group ops, +0 refs
+  [2m» CI now knows the team (alice's signed group logs vouch for bob), so it will sync with him too.[0m
+[2malice$[0m [1mtint snapshot -m "v1.4.0"[0m
+  [34mcode  [0m [32mcommit 65914448cf[0m  [2msealed to self:0b492688da[0m
+         [2mVERSION[0m
+         [2mdeploy.sh[0m
+         [2msrc/app.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [32mcommit b060d0de92[0m  [2msealed to group:dev@ed292a[0m
+         [2m.env[0m
+  [35mprod  [0m [32mcommit 239fa60361[0m  [2msealed to group:prod@2c37f8[0m
+         [2mdeploy/prod.env[0m
+[2malice$[0m [1mtint publish[0m
+  [32m✓[0m 65914448cf: 6 objects flipped to public, ids unchanged
+[2mbob$[0m [1mtint sync tint6npwe6s2rmlq…[0m
+  ⇄ alice: +12 envelopes (12 readable by me, 0 opaque), +0 group ops, +4 refs
+
+[1m[36m── 3.3 alice closes her laptop. CI pulls everything from bob[0m
+  [2m» alice's endpoint is down. any teammate can relay: CI pulls from bob.[0m
+[2mci$[0m [1mtint sync tintws3pgtbab7ka…[0m
+  ⇄ bob: +12 envelopes (9 readable by me, 3 opaque), +0 group ops, +4 refs
+[2mci$[0m [1mtint status[0m
+[1mci[0m [2mdevice 2030524c92[0m
+  code        65914448cf by alice  [32mreadable[0m  [2mpublic[0m
+  dev         b060d0de92 by alice  [31msealed — you hold ciphertext you can't open[0m  [2mgroup:dev@ed292a[0m
+  prod        239fa60361 by alice  [32mreadable[0m  [2mgroup:prod@2c37f8[0m
+      DATABASE_URL         [2mpost••••••••••••[0m
+      STRIPE_KEY           [2msk_l••••••••••••[0m
+  [36mgroup dev   [0m epoch 1 · alice [2mowner[0m, bob [2m· quorum 1[0m
+  [36mgroup prod  [0m epoch 1 · alice [2mowner[0m, ci [2magent[0m, bob [2madmin[0m [2m· quorum 2[0m
+
+[1m[36m── 3.4 CI deploys with prod secrets; logs are scrubbed[0m
+[2mci$[0m [1mtint checkout[0m
+[2mci$[0m [1mtint run --scrub -- sh deploy.sh[0m
+  [2m│[0m deploying v1.4.0 → db ‹DATABASE_URL›
+  [2m│[0m payments with ‹STRIPE_KEY›
+  [2m│[0m done
+  [2m» injected [DATABASE_URL, STRIPE_KEY], 2 value(s) scrubbed, exit 0[0m
+
+[1m[36m── 3.5 bob leaves the team[0m
+[2malice$[0m [1mtint group remove dev bob[0m
+  [32m✓[0m `dev`: removed bob
+  [33m↻ `dev` → epoch 2 (key no longer held by bob) (ML-KEM-1024 + P-384)[0m
+  [31ma removed member could read these live values, rotate them at the provider:[0m DATABASE_URL, STRIPE_KEY
+[2malice$[0m [1mtint group remove prod bob[0m
+  [32m✓[0m `prod`: removed bob
+  [33m↻ `prod` → epoch 2 (key no longer held by bob) (ML-KEM-1024 + P-384)[0m
+  [31ma removed member could read these live values, rotate them at the provider:[0m DATABASE_URL, STRIPE_KEY
+  [2m» prod still says quorum 2, but bob can't vote on his own removal and alice is the only other admin: 1 of 1.[0m
+  [2m» no system can make bob forget. tint's job is to tell you exactly what he knew.[0m
+
+[1m[36m── 3.6 alice rotates one key; status tracks what's still exposed[0m
+[2malice$[0m [1mtint snapshot -m "rotate stripe after offboarding"[0m
+  [34mcode  [0m [2munchanged[0m  [2msealed to self:0b492688da[0m
+         [2mVERSION[0m
+         [2mdeploy.sh[0m
+         [2msrc/app.ts[0m
+         [2mtint.policy[0m
+  [35mdev   [0m [32mcommit 0a95e80cbb[0m  [2msealed to group:dev@f82640[0m
+         [2m.env[0m
+  [35mprod  [0m [2munchanged[0m  [2msealed to group:prod@8b809e[0m
+         [2mdeploy/prod.env[0m
+[2malice$[0m [1mtint status[0m
+[1malice[0m [2mdevice 0b492688da[0m
+  code        65914448cf by alice  [32mreadable[0m  [2mpublic[0m
+  draft/code  65914448cf by alice  [32mreadable[0m  [2mpublic[0m
+  dev         0a95e80cbb by alice  [32mreadable[0m  [2mgroup:dev@f82640[0m
+      DATABASE_URL         [2mpost••••••••••••[0m  [31m⚠ seen by removed member bob — rotate[0m
+      STRIPE_KEY           [2msk_t••••••••••••[0m
+  prod        239fa60361 by alice  [32mreadable[0m  [2mgroup:prod@2c37f8[0m
+      DATABASE_URL         [2mpost••••••••••••[0m  [31m⚠ seen by removed member bob — rotate[0m
+      STRIPE_KEY           [2msk_l••••••••••••[0m  [31m⚠ seen by removed member bob — rotate[0m
+  [36mgroup dev   [0m epoch 2 · alice [2mowner[0m [2m· quorum 1[0m [2m· removed: bob[0m
+  [36mgroup prod  [0m epoch 2 · alice [2mowner[0m, ci [2magent[0m [2m· quorum 2[0m [2m· removed: bob[0m
+
+[1m[36m── 3.7 bob tries to sync: replication to him ends with his membership[0m
+[2mbob$[0m [1mtint sync tint6npwe6s2rmlq…[0m
+  [31m✗ bob·c674312e7f is not a member of any group here any more; nothing new is shared with it[0m
+[2mci$[0m [1mtint sync tint6npwe6s2rmlq…[0m
+  ⇄ alice: +3 envelopes (0 readable by me, 3 opaque), +4 group ops, +1 refs
+[2mbob$[0m [1mtint sync tintzp53lopfqv7l…[0m
+  [31m✗ bob·c674312e7f is not a member of any group here any more; nothing new is shared with it[0m
+  [2m» he keeps what he already had (hence the rotation list), and gets nothing new from anyone.[0m
+
+[1mRepos left at /tmp/tint-demo-1016019[0m — cd into any peer and poke at it with `tint status`, `tint log`, `tint env`.

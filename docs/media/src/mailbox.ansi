@@ -1,0 +1,15 @@
+[2mbob$[0m [1mtint whoami[0m
+  bob 0442af6aca7002631d633cb5b70d91780d6ae2c6ef7f9de8fa55f17532b33dfb0448b3b572431e88289d
+  safety number: 42651 26198 73652 86804 07984 32888 56819 80576 82701 32642 10587 75028
+[2malice$[0m [1mtint group add dev tintcard… --code "42651 26198 73652 86804…"[0m
+  [32m✓[0m `dev`: added bob·0442af6aca as member
+  [33m↻ `dev`: shared epoch keys with new members (ML-KEM-1024 + P-384)[0m
+[2malice$[0m [1mtint sync[0m
+  ⇄ mailbox origin: +0 envelopes (0 readable by me, 0 opaque), +0 group ops, +0 refs
+  [2m» pushed 12 sealed item(s) to origin:refs/tint/data[0m
+[2mbob$[0m [1mtint trust tintcard… --code "33740 05087 00994 01976…"[0m
+  [32m✓[0m alice·d36fe7622c verified by safety number; their groups and ops are now accepted here
+[2mbob$[0m [1mtint sync[0m
+  ⇄ mailbox origin: +7 envelopes (3 readable by me, 4 opaque), +3 group ops, +2 refs
+[2mbob$[0m [1mtint env[0m
+STRIPE_KEY               sk_l••••••••••••  [2mdev[0m
