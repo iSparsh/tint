@@ -1,0 +1,30 @@
+[package]
+name = "tint"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+aws-lc-rs = "1.20.0"
+clap = { version = "4.6.10", features = ["derive"] }
+data-encoding = "2.11.1"
+globset = "0.4.22"
+hardware-enclave = { version = "0.2.10", default-features = false, features = ["encryption"], optional = true }
+hex = "0.4.3"
+iroh = "1.7"
+keyring = "4.2.0"
+postcard = { version = "1.2.0", features = ["use-std"] }
+qrcode = { version = "0.15.0", default-features = false }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde-big-array = "0.5.1"
+tokio = { version = "1", features = ["full"] }
+zeroize = "1.9.2"
+
+[features]
+# Seal the vault key with the TPM 2.0 (Windows, Linux) or Secure Enclave (macOS).
+hardware = ["dep:hardware-enclave"]
+# Linux: talk to the TPM directly (needs tpm2-tss and access to /dev/tpmrm0) instead of the keyring backend.
+hardware-linux-tpm = ["hardware", "hardware-enclave/linux-tpm"]
+# Link the FIPS 140-3 validated AWS-LC module (needs cmake + Go at build time).
+fips = ["aws-lc-rs/fips"]

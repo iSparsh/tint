@@ -1,0 +1,9 @@
+/target
+.tint/
+.env*
+__pycache__/
+.venv/
+# film build: generated assets, intermediates and the 1080p60 master (a 1080p30 copy is in docs/media)
+video/assets/
+video/build/
+video/out/
